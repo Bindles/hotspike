@@ -18,31 +18,49 @@
  ) -> Result<Option<JsonMap<String, Json>>> {
      // A write outside a transaction takes the write lock, so it cannot be
      // committed halfway through someone else's rollback.
--    let _writing = db.writing().await;
 +    eprintln!("TRACE iron write before lock");
-+    let _writing = db.writing().await;
+     let _writing = db.writing().await;
 +    eprintln!("TRACE iron write after lock");
  
      // A literal has no constructor to intercept, so the first save is the
      // closest point to Rails' `new`: run after_initialize once, before the
-@@ -161,7 +163,9 @@
+@@ -161,12 +163,17 @@
              let row = model.to_row()?;
              let mut object = into_object(row)?;
              object.remove("id");
--            let created = db.adapter().insert(&table, object).await?;
 +            eprintln!("TRACE iron save before adapter insert");
-+            let created = db.adapter().insert(&table, object).await?;
+             let created = db.adapter().insert(&table, object).await?;
 +            eprintln!("TRACE iron save after adapter insert");
              if let Some(id) = created.get("id").and_then(|value| value.as_i64()) {
                  model.set_id(id);
              }
-@@ -185,7 +189,9 @@
++            eprintln!("TRACE iron save after set_id");
+             // `after_create` sees the primary key the insert assigned.
++            eprintln!("TRACE iron save before after_create");
+             model.after_create()?;
++            eprintln!("TRACE iron save after after_create");
+             if baseline.is_some() {
+                 Some(created)
+             } else {
+@@ -175,7 +182,12 @@
+         }
+     };
+ 
++    eprintln!("TRACE iron save before after_save");
+     model.after_save()?;
++    eprintln!("TRACE iron save after after_save");
++    eprintln!("TRACE iron save before dropping lock");
++    drop(_writing);
++    eprintln!("TRACE iron save after dropping lock");
+     Ok(stored)
+ }
+ 
+@@ -185,7 +197,9 @@
  /// The hooks run even for a record that was never persisted, which is what
  /// Rails does: `destroy` on a new record still fires them.
  pub(super) async fn destroy<M: Model>(model: &mut M, db: &Database) -> Result<bool> {
--    let _writing = db.writing().await;
 +    eprintln!("TRACE iron write before lock");
-+    let _writing = db.writing().await;
+     let _writing = db.writing().await;
 +    eprintln!("TRACE iron write after lock");
  
      model.before_destroy()?;
@@ -86,18 +104,64 @@
          log.parameters(&params);
      }
  
--    let session = state.sessions.load(&request);
 +    eprintln!("TRACE iron inner before session load");
-+    let session = state.sessions.load(&request);
+     let session = state.sessions.load(&request);
 +    eprintln!("TRACE iron inner after session load");
      #[cfg(feature = "auth")]
      let mut session = session;
      // A remember cookie is the only reason this layer needs to know who is
-@@ -1652,6 +1657,7 @@
+@@ -1652,10 +1657,15 @@
      // A controller action and its filters can use the Rails-style model calls
      // without passing the database: the task-local scope lives for exactly
      // this dispatch.
 +    eprintln!("TRACE iron inner before handler");
      let controller_span = trace::begin_controller(controller_name);
++    eprintln!("TRACE iron after begin_controller");
++    let handler_future = handler(context);
++    eprintln!("TRACE iron after handler call");
      let response =
-         match crate::orm::active_record::with_database(state.db.clone(), handler(context)).await {
+-        match crate::orm::active_record::with_database(state.db.clone(), handler(context)).await {
++        match crate::orm::active_record::with_database(state.db.clone(), handler_future).await {
+             Ok(response) => {
++                eprintln!("TRACE iron controller returned ok");
+                 trace::end_span(controller_span);
+                 response
+             }
+--- a/crates/iron/src/controller.rs
++++ b/crates/iron/src/controller.rs
+@@ -2358,7 +2358,9 @@
+ /// }
+ /// ```
+ pub async fn dispatch<C: Controller>(context: Context) -> Result<Response> {
++    eprintln!("TRACE iron dispatch enter");
+     let mut controller = C::new(context);
++    eprintln!("TRACE iron dispatch after new");
+     let mut action = controller.context().target.action.clone();
+ 
+     // A form posted with `_method=delete` reached the POST member route; the
+@@ -2370,11 +2372,13 @@
+         };
+     }
+ 
++    eprintln!("TRACE iron dispatch before csrf");
+     if let Err(error) = controller.context().verify_csrf() {
+         let response = handle_error(&mut controller, &error);
+         return finish(&mut controller, response).await;
+     }
+ 
++    eprintln!("TRACE iron dispatch after csrf");
+     let skips = controller.skipped_filters();
+     let filters = controller.filters();
+     for filter in filters {
+@@ -2417,9 +2421,11 @@
+             }
+         }
+     }
++    eprintln!("TRACE iron dispatch before run_action");
+     if !stopped {
+         result = run_action(&mut controller, action.as_ref()).await;
+     }
++    eprintln!("TRACE iron dispatch after run_action");
+     for name in entered.iter().rev() {
+         controller.after_around_filter(name, &mut result).await;
+     }
