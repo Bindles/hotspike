@@ -155,7 +155,13 @@ fn run() -> Result<(), String> {
     report.metric("host ready (load + migrations)", fmt_s(startup.elapsed()));
     report.metric("host pid", host.pid().to_string());
 
-    let first = client.get("/")?;
+    let first = client.get("/").map_err(|error| {
+        format!(
+            "GET / failed: {error}\nhost alive: {}\nhost log:\n{}",
+            host.alive(),
+            host.log_tail(40)
+        )
+    })?;
     report.check(
         "GET / answers 200",
         first.status == 200,
@@ -2933,18 +2939,31 @@ impl SourceFile {
     }
 
     fn replace(&self, old: &str, new: &str) -> Result<(), String> {
-        let current = self.read()?;
+        let raw = self.read()?;
+        let crlf = raw.contains("\r\n");
+        let current = if crlf {
+            raw.replace("\r\n", "\n")
+        } else {
+            raw
+        };
         if !current.contains(old) {
             return Err(format!(
                 "source anchor not found in {}: {old:?}",
                 self.path.display()
             ));
         }
-        self.write(&current.replacen(old, new, 1))
+        let updated = current.replacen(old, new, 1);
+        self.write(&with_line_endings(updated, crlf))
     }
 
     fn set_const(&self, name: &str, value: &str) -> Result<(), String> {
-        let current = self.read()?;
+        let raw = self.read()?;
+        let crlf = raw.contains("\r\n");
+        let current = if crlf {
+            raw.replace("\r\n", "\n")
+        } else {
+            raw
+        };
         let marker = format!("const {name}: &str = \"");
         let mut out = String::with_capacity(current.len());
         let mut found = false;
@@ -2960,7 +2979,17 @@ impl SourceFile {
         if !found {
             return Err(format!("const {name} not found in {}", self.path.display()));
         }
-        self.write(&out)
+        self.write(&with_line_endings(out, crlf))
+    }
+}
+
+/// Restores the file's original line-ending style after an edit. Anchors use
+/// `\n`, so a Windows checkout with CRLF is normalized before matching.
+fn with_line_endings(content: String, crlf: bool) -> String {
+    if crlf {
+        content.replace('\n', "\r\n")
+    } else {
+        content
     }
 }
 

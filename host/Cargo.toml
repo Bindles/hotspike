@@ -13,5 +13,19 @@ libloading = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 shared = { path = "../shared", features = ["serde"] }
-tokio = { version = "1", features = ["full"] }
+# Keep the Tokio features identical to the worker's (iron's workspace set).
+# `full` enables `parking_lot`, which changes the layout of Tokio types that
+# cross the worker dylib boundary (RequestBodyStream, Context, Database);
+# worker-only builds do not see host-only features, so a different set breaks
+# the ABI on Linux and macOS.
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "signal",
+    "time",
+    "sync",
+    "io-util",
+    "fs",
+] }
 tower = "0.5"
