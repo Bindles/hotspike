@@ -32,7 +32,7 @@ impl HostProcess {
         Self::start_inner(root, port, &[], remove, log_name)
     }
 
-    pub(crate) fn start_inner(
+    fn start_inner(
         root: &Path,
         port: u16,
         env: &[(&str, &str)],
@@ -117,7 +117,7 @@ impl Drop for HostProcess {
 
 pub(crate) struct SourceFile {
     path: PathBuf,
-    pub(crate) original: String,
+    original: String,
 }
 
 impl SourceFile {
@@ -125,6 +125,10 @@ impl SourceFile {
         let original = fs::read_to_string(&path)
             .map_err(|error| format!("could not read {}: {error}", path.display()))?;
         Ok(SourceFile { path, original })
+    }
+
+    pub(crate) fn original(&self) -> &str {
+        &self.original
     }
 
     pub(crate) fn read(&self) -> Result<String, String> {

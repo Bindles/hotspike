@@ -49,6 +49,8 @@ appends them to `scripts\host-supervisor.log` as UTF-8.
 - A run lasting at least 10 s resets the delay to 250 ms.
 - Ctrl+C is an intentional stop: the supervisor does not restart.
 - Exit code 75 (drain bound or generation cap) is logged as a restart request.
+- On Linux and macOS the host defaults to a 128-generation cap; run it under
+  this supervisor so the cap restarts it instead of stopping the session.
 - `-Once` (PowerShell) or `--once` (bash) runs exactly one host process and
   exits with its code; use it for a smoke test.
 

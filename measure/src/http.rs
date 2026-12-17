@@ -50,7 +50,7 @@ impl Client {
         self.request("POST", path, &[], Duration::from_secs(30))
     }
 
-    pub(crate) fn request(
+    fn request(
         &self,
         method: &str,
         path: &str,

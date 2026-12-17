@@ -683,7 +683,7 @@ fn run() -> Result<(), String> {
     // ----- template edit -------------------------------------------------
     let marker = format!("<!-- measure {} -->", unique_stamp());
     let template_elapsed = {
-        view.write(&format!("{}{}", view.original, marker))?;
+        view.write(&format!("{}{}", view.original(), marker))?;
         wait_page_contains(&client, "/", &marker, Duration::from_secs(10))?
     };
     report.metric("ERB edit -> rendered page", fmt_ms(template_elapsed));
@@ -692,7 +692,7 @@ fn run() -> Result<(), String> {
         client.status()?.generation == generation,
         format!("generation {}", client.status()?.generation),
     );
-    view.write(&view.original)?;
+    view.write(view.original())?;
 
     // ----- in-flight request --------------------------------------------
     {
@@ -1034,7 +1034,7 @@ fn run() -> Result<(), String> {
     {
         let generation_before = generation;
         let page_before = current.version.clone();
-        manifest.write(&format!("{}# measure guard\n", manifest.original))?;
+        manifest.write(&format!("{}# measure guard\n", manifest.original()))?;
         let (elapsed, status) = wait_error(&client, "restart the host", Duration::from_secs(20))
             .map_err(|error| format!("manifest guard: {error}"))?;
         report.metric("manifest edit -> restart required", fmt_s(elapsed));
@@ -1868,11 +1868,14 @@ fn run() -> Result<(), String> {
         worker.set_const("VERSION", "v971")?;
         let code = limited_host.wait_exit(Duration::from_secs(20));
         let log = limited_host.log_text();
+        // Startup plus the one allowed reload build the linker twice; exit at
+        // the cap must happen before a third build starts.
+        let builds = log.matches("worker build linker ").count();
         report.check(
             "a host at its generation limit exits 75 instead of loading again",
-            code == Some(75) && log.contains("worker generation limit 2 reached"),
+            code == Some(75) && log.contains("worker generation limit 2 reached") && builds == 2,
             format!(
-                "exit {:?}, log tail {:?}",
+                "exit {:?}, build lines {builds}, log tail {:?}",
                 code,
                 log.lines().last().unwrap_or("")
             ),
@@ -2418,43 +2421,65 @@ fn run() -> Result<(), String> {
             .spawn()
             .map_err(|error| format!("could not start the Unix supervisor: {error}"))?;
         let supervised = Client::new(port);
-        let first = wait_ready(&supervised, HOST_READY_TIMEOUT)
-            .and_then(|_| supervised.status_json())
-            .ok();
-        let first_pid = first.as_ref().map(|status| status.pid);
-        let mut allowed_page = None;
-        if first_pid.is_some() {
-            worker.set_const("VERSION", "v980")?;
-            allowed_page = wait_page_version(&supervised, "v980", Duration::from_secs(60))
-                .map(Some)
-                .unwrap_or(None);
-        }
-        let mut restarted = None;
-        let mut restarted_page = None;
-        if first_pid.is_some() {
-            worker.set_const("VERSION", "v981")?;
-            let started = Instant::now();
-            while started.elapsed() < Duration::from_secs(60) {
-                if let Ok(status) = supervised.status_json() {
-                    if Some(status.pid) != first_pid
-                        && status.state == "serving"
-                        && status.generation == 1
-                    {
-                        restarted = Some(status);
-                        let page = supervised
-                            .get("/")
-                            .ok()
-                            .and_then(|response| page(&response.body));
-                        if page.as_ref().map(|p| p.version == "v981").unwrap_or(false) {
-                            restarted_page = page;
-                            break;
+        let mut first_pid = None;
+        let mut restarted_pid = None;
+        // Keep setup in a closure so every early error reaches the cleanup
+        // below; otherwise a failed edit would leave the supervisor and its
+        // host process alive.
+        let outcome =
+            (|| -> Result<(Option<Page>, Option<JsonStatus>, Option<Page>, String), String> {
+                let first = wait_ready(&supervised, HOST_READY_TIMEOUT)
+                    .and_then(|_| supervised.status_json())
+                    .ok();
+                first_pid = first.as_ref().map(|status| status.pid);
+                let mut allowed_page = None;
+                let mut restarted = None;
+                let mut restarted_page = None;
+                if first_pid.is_some() {
+                    worker.set_const("VERSION", "v980")?;
+                    allowed_page = wait_page_version(&supervised, "v980", Duration::from_secs(60))
+                        .map(Some)
+                        .unwrap_or(None);
+                    worker.set_const("VERSION", "v981")?;
+                    let started = Instant::now();
+                    while started.elapsed() < Duration::from_secs(60) {
+                        if let Ok(status) = supervised.status_json() {
+                            if Some(status.pid) != first_pid
+                                && status.state == "serving"
+                                && status.generation == 1
+                            {
+                                restarted_pid = Some(status.pid);
+                                restarted = Some(status);
+                                let page = supervised
+                                    .get("/")
+                                    .ok()
+                                    .and_then(|response| page(&response.body));
+                                if page.as_ref().map(|p| p.version == "v981").unwrap_or(false) {
+                                    restarted_page = page;
+                                    break;
+                                }
+                            }
                         }
+                        thread::sleep(Duration::from_millis(100));
                     }
                 }
-                thread::sleep(Duration::from_millis(100));
-            }
+                let log = fs::read_to_string(&log_path).unwrap_or_default();
+                Ok((allowed_page, restarted, restarted_page, log))
+            })();
+        let _ = Command::new("kill")
+            .args(["-TERM", &supervisor.id().to_string()])
+            .status();
+        thread::sleep(Duration::from_millis(500));
+        let _ = supervisor.kill();
+        let _ = supervisor.wait();
+        for pid in [first_pid, restarted_pid].into_iter().flatten() {
+            let _ = Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .status();
         }
-        let log = fs::read_to_string(&log_path).unwrap_or_default();
+        thread::sleep(Duration::from_millis(300));
+        clean_staging(&root)?;
+        let (allowed_page, restarted, restarted_page, log) = outcome?;
         report.check(
             "the Unix supervisor restarts at the generation limit",
             first_pid.is_some()
@@ -2477,19 +2502,6 @@ fn run() -> Result<(), String> {
                 log.lines().last().unwrap_or("")
             ),
         );
-        let _ = Command::new("kill")
-            .args(["-TERM", &supervisor.id().to_string()])
-            .status();
-        thread::sleep(Duration::from_millis(500));
-        let _ = supervisor.kill();
-        let _ = supervisor.wait();
-        if let Some(status) = restarted.as_ref() {
-            let _ = Command::new("kill")
-                .args(["-TERM", &status.pid.to_string()])
-                .status();
-        }
-        thread::sleep(Duration::from_millis(300));
-        clean_staging(&root)?;
     }
 
     let text = report.render();
@@ -2512,7 +2524,7 @@ fn run() -> Result<(), String> {
     }
 }
 
-// ----- HTTP client -------------------------------------------------------
+// ----- wait helpers ------------------------------------------------------
 
 fn wait_live(client: &Client, want: u64, timeout: Duration) -> Result<JsonStatus, String> {
     let started = Instant::now();

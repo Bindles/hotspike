@@ -9,7 +9,7 @@ default-on; the reload path buys a roughly 3.9–4.3× faster edit-to-serve loop
 while preserving sessions and database state. The costs are real: runtime
 checks now run on Linux, macOS and Windows through CI, but unload is proven
 only on Windows (Linux/macOS retain old worker images under the TLS policy,
-now bounded by a default 100-generation cap with supervised restart), an
+now bounded by a default 128-generation cap with supervised restart), an
 unsafe dylib boundary, compiler/ABI coupling, and a large host. None of those
 costs changes iron's default behavior, and the framework's tests pass in the
 default build (full suite) and the driver-free lib build.
@@ -108,7 +108,8 @@ under failure:
 - **Supervisor log wait.** The unexpected-exit check waits for the supervisor's
   log line rather than racing its write.
 - **Bounded generations on unload-leak platforms.** `HOTSPIKE_MAX_GENERATIONS`
-  defaults to 100 on Linux/macOS and 0 on Windows. Every loaded image counts:
+  defaults to 128 on Linux/macOS (startup plus a 100-reload soak stays under it)
+  and 0 on Windows. Every loaded image counts:
   startup, canary, quarantined candidates and conservatively each failed load
   attempt. At the cap the next reload exits
   75 before loading another image, and the supervisor restarts the host with

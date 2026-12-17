@@ -19,8 +19,6 @@ pub(crate) fn page(body: &str) -> Option<Page> {
     })
 }
 
-/// The display name a host reports before its origin note, e.g. `rust-lld`
-/// from `rust-lld (selected automatically)`.
 /// Every "worker build N ms" line the host logged, in order.
 pub(crate) fn build_times(log: &str) -> Vec<u128> {
     log.lines()
@@ -32,6 +30,8 @@ pub(crate) fn build_times(log: &str) -> Vec<u128> {
         .collect()
 }
 
+/// The display name a host reports before its origin note, e.g. `rust-lld`
+/// from `rust-lld (selected automatically)`.
 pub(crate) fn linker_name(label: &str) -> &str {
     label
         .split_once(" (")
@@ -39,7 +39,7 @@ pub(crate) fn linker_name(label: &str) -> &str {
         .unwrap_or(label)
 }
 
-pub(crate) fn between<'a>(haystack: &'a str, start: &str, end: &str) -> Option<&'a str> {
+fn between<'a>(haystack: &'a str, start: &str, end: &str) -> Option<&'a str> {
     let from = haystack.find(start)? + start.len();
     let rest = &haystack[from..];
     let to = rest.find(end)?;

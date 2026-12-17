@@ -11,8 +11,8 @@ fixed the platform assumptions that were already wrong.
 | OS | Runtime status | Evidence |
 |---|---|---|
 | Windows 11 x86_64 | **Measured: the 20-reload gate and 100-reload soak passed (`measure-run-2026-12-07-final-20.txt`, `measure-run-2026-12-07-final-100.txt`; 172 and 492 checks before the two generation-limit checks were added). A clean 175-check run (`archive/measure-runs-2026-12-07/measure-run-2026-12-07-features-r6.txt`) was the earlier absolute-speed baseline.** CI's 5-reload short profile also passes on Windows. | Current performance, loaded-stress result and limits are maintained in `ASSESSMENT.md`; one 4.0 MiB image mapped (unload proven) |
-| Linux x86_64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy), but `HOTSPIKE_MAX_GENERATIONS` bounds a host lifetime (default cap 100; exit 75 at the cap; Unix supervisor restarts).** | GitHub Actions run `50007361729`, commit `764f0f2`, Ubuntu 2 vCPU, polling: build, unit tests, Iron default/driver-free tests and harness pass; p50 1.36 s / p95 1.37 s, 14 mapped worker images, RSS 7.2 -> 14.0 MiB over 5 reloads (about +1.0 MiB per reload); no 20/100-reload soak; unload not proven |
-| macOS arm64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy), but `HOTSPIKE_MAX_GENERATIONS` bounds a host lifetime (default cap 100; exit 75 at the cap; Unix supervisor restarts).** | Same run, macOS 5 vCPU, polling: the same jobs pass with `--allow-unload-leak`; p50 0.71 s / p95 0.86 s, 17 mapped worker images, RSS 5.1 -> 11.5 MiB over 5 reloads; no 20/100-reload soak; unload not proven |
+| Linux x86_64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy), but `HOTSPIKE_MAX_GENERATIONS` bounds a host lifetime (default cap 128; exit 75 at the cap; Unix supervisor restarts).** | GitHub Actions run `50007361729`, commit `764f0f2`, Ubuntu 2 vCPU, polling: build, unit tests, Iron default/driver-free tests and harness pass; p50 1.36 s / p95 1.37 s, 14 mapped worker images, RSS 7.2 -> 14.0 MiB over 5 reloads (about +1.0 MiB per reload); no 20/100-reload soak; unload not proven |
+| macOS arm64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy), but `HOTSPIKE_MAX_GENERATIONS` bounds a host lifetime (default cap 128; exit 75 at the cap; Unix supervisor restarts).** | Same run, macOS 5 vCPU, polling: the same jobs pass with `--allow-unload-leak`; p50 0.71 s / p95 0.86 s, 17 mapped worker images, RSS 5.1 -> 11.5 MiB over 5 reloads; no 20/100-reload soak; unload not proven |
 
 This machine has no WSL distribution, no Docker and no macOS host, so the
 Linux and macOS numbers come from GitHub-hosted runners, not this machine. The
@@ -386,8 +386,9 @@ These are the reasons the plan says "eventually" and not "done":
    request threads on every render. Those threads outlive generations, so the
    old image cannot leave the address space. The Linux policy run records
    this; it is not a pass of the unload gate. The host now bounds one process
-   lifetime with `HOTSPIKE_MAX_GENERATIONS` (default 100 on Linux/macOS; 0
-   disables) and exits 75 before loading past the cap, so `host-supervisor.sh`
+   lifetime with `HOTSPIKE_MAX_GENERATIONS` (default 128 on Linux/macOS; 0
+   disables; startup plus a 100-reload soak stays under the cap) and exits 75
+   before loading past the cap, so `host-supervisor.sh`
    can restart it with generation 1. Old images still stay mapped within that
    lifetime; moving render state off TLS is required to prove unload and remove
    the cap.
@@ -400,7 +401,7 @@ These are the reasons the plan says "eventually" and not "done":
    five reloads (5.1 MiB after startup). This is the recorded
    `--allow-unload-leak` policy, not a pass of the unload gate. The bounded
    generation policy is now implemented (`HOTSPIKE_MAX_GENERATIONS`, default
-   100 on Linux/macOS, exit 75 at the cap, `host-supervisor.sh` restarts; the
+   128 on Linux/macOS, exit 75 at the cap, `host-supervisor.sh` restarts; the
    harness proves both the exit and the Unix restart). A much smaller release
    worker or view state moved off TLS remains work for a true unload proof.
 3. **Windows cannot overwrite a loaded DLL.** The stage-copy design already
@@ -455,7 +456,7 @@ Do not extract the loader into a crate, generate a host/worker split, or add
    0 with `--allow-unload-leak`, including reload, session, DB, failure and
    load checks. The strict run without the flag still fails: the probe sees 14
    mapped images and RSS grows. The generation cap is implemented and exercised
-   (host exits 75; Unix supervisor restarts; default cap 100), but the unload
+   (host exits 75; Unix supervisor restarts; default cap 128), but the unload
    gate remains open until old images leave `/proc/<pid>/maps` and RSS is flat
    after the first generation; an unreadable probe is a failure, not a pass.
 2. **macOS (runtime gate met; unload gate open):** the same 5-reload CI run

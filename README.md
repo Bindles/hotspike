@@ -46,6 +46,11 @@ cargo run -p host
 bash scripts/verify.sh
 ```
 
+On Linux and macOS, run the host as `bash scripts/host-supervisor.sh` (not bare
+`cargo run -p host`) so the default 128-generation cap can restart it through
+exit 75. A hand-started host exits at the cap and must be restarted by hand;
+`HOTSPIKE_MAX_GENERATIONS=0` disables the cap for a short session.
+
 On Windows PowerShell, run the same gate with
 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1`.
 
@@ -112,7 +117,8 @@ so a run cannot silently measure a different build configuration: rust-lld on
 Windows-GNU when the toolchain ships it, otherwise the system default.
 
 The current harness has **174 checks at the default 20 reloads on Windows**
-(the earlier 20/100-reload soaks ran 172 and 492 checks before the two
+and runs a 100-reload soak under the 128-generation Linux/macOS default (the
+earlier 20/100-reload soaks ran 172 and 492 checks before the two
 generation-limit checks were added). The 5-reload CI profile runs **110 checks
 on Windows and 104 on Linux and macOS**: the Windows-only scenarios are
 `#[cfg(windows)]`, and the Unix supervisor bounded-restart check is
@@ -300,8 +306,9 @@ and `HOTSPIKE_DRAIN_KILL_MS` (0 disables) tune the bounds;
 (default 0).
 
 `HOTSPIKE_MAX_GENERATIONS` caps how many worker libraries one host process may
-load (0 disables). The default is 100 on Linux and macOS, where old images
-stay mapped, and 0 on Windows. When the cap is reached, the next reload exits
+load (0 disables). The default is 128 on Linux and macOS, where old images
+stay mapped (startup plus a 100-reload soak stays under it), and 0 on Windows.
+When the cap is reached, the next reload exits
 75 before loading another worker; the supervisor restarts the host, which
 loads the latest source as generation 1. Startup counts as one image;
 quarantined and canary candidates count because they were loaded too, and
@@ -464,7 +471,7 @@ that inflated builds).
    other threads leak. Linux (glibc) and macOS (dyld) keep a library mapped
    while live runtime threads hold TLS destructors from it; Iron's view engine
    registers `thread_local!` values with `Drop`, so old worker images stay
-   loaded there. `HOTSPIKE_MAX_GENERATIONS` bounds one process to 100 loaded
+   loaded there. `HOTSPIKE_MAX_GENERATIONS` bounds one process to 128 loaded
    worker libraries on Linux/macOS by default and exits 75 at the cap so the
    supervisor restarts the host; old images still stay mapped within that
    lifetime, so moving that view state off TLS is still the only way to prove
@@ -492,7 +499,7 @@ that inflated builds).
   `thread_local!` values with `Drop`. Linux CI ended with 14 mapped worker
   images and RSS 7.2 -> 14.0 MiB over five reloads (about +1.0 MiB per reload);
   macOS ended with 17 images and RSS 5.1 -> 11.5 MiB. The host now bounds
-  this lifetime by default with `HOTSPIKE_MAX_GENERATIONS=100` (the next reload
+  this lifetime by default with `HOTSPIKE_MAX_GENERATIONS=128` (the next reload
   exits 75 for the supervisor to restart) and both supervisors restart at the
   limit; old images still stay mapped within one host lifetime, so unload
   remains unproven and moving Iron's view state off TLS is still needed for

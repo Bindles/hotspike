@@ -58,10 +58,12 @@ const DRAIN_KILL: Duration = Duration::from_secs(120);
 /// or this host reaches its worker-generation limit (HOTSPIKE_MAX_GENERATIONS).
 const RESTART_EXIT: i32 = 75;
 /// On platforms where glibc/dyld retain worker images, bound one host process
-/// to 100 loaded worker libraries by default. Windows unloads, so no cap is
-/// needed there unless the operator sets one.
+/// to 128 loaded worker libraries by default. That leaves room for startup plus
+/// a 100-reload soak, retries and quarantined candidates before a supervised
+/// restart. Windows unloads, so no cap is needed there unless the operator sets
+/// one.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-const DEFAULT_MAX_GENERATIONS: u64 = 100;
+const DEFAULT_MAX_GENERATIONS: u64 = 128;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 const DEFAULT_MAX_GENERATIONS: u64 = 0;
 
@@ -122,13 +124,19 @@ fn env_ms(name: &str, default: Duration) -> Duration {
 /// supposedly bounded host unlimited.
 fn env_limit(name: &str, default: u64) -> Result<u64, String> {
     match std::env::var(name) {
-        Ok(value) if value.trim().is_empty() => Ok(default),
-        Ok(value) => value
-            .trim()
-            .parse::<u64>()
-            .map_err(|_| format!("{name} must be a non-negative integer, got {value:?}")),
+        Ok(value) => parse_limit(name, &value, default),
         Err(_) => Ok(default),
     }
+}
+
+fn parse_limit(name: &str, value: &str, default: u64) -> Result<u64, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(default);
+    }
+    trimmed
+        .parse::<u64>()
+        .map_err(|_| format!("{name} must be a non-negative integer, got {value:?}"))
 }
 
 fn generation_limit_reached(loaded: u64, limit: u64) -> bool {
@@ -1870,8 +1878,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::{
         ensure_loopback, failure_is_stale, generation_limit_reached, host_owned_frame,
-        host_owned_headers, is_loopback_authority, is_loopback_origin, platform_dylib_name,
-        InFlightFile, StatusView,
+        host_owned_headers, is_loopback_authority, is_loopback_origin, parse_limit,
+        platform_dylib_name, InFlightFile, StatusView,
     };
 
     #[test]
@@ -2086,6 +2094,25 @@ mod tests {
         assert!(!generation_limit_reached(1, 2));
         assert!(generation_limit_reached(2, 2));
         assert!(generation_limit_reached(3, 2));
+    }
+
+    #[test]
+    fn generation_limit_parses_or_rejects_the_environment_value() {
+        assert_eq!(parse_limit("HOTSPIKE_MAX_GENERATIONS", "", 0).unwrap(), 0);
+        assert_eq!(
+            parse_limit("HOTSPIKE_MAX_GENERATIONS", "  ", 128).unwrap(),
+            128
+        );
+        assert_eq!(
+            parse_limit("HOTSPIKE_MAX_GENERATIONS", " 2 ", 0).unwrap(),
+            2
+        );
+        assert_eq!(
+            parse_limit("HOTSPIKE_MAX_GENERATIONS", "0", 128).unwrap(),
+            0
+        );
+        assert!(parse_limit("HOTSPIKE_MAX_GENERATIONS", "-1", 0).is_err());
+        assert!(parse_limit("HOTSPIKE_MAX_GENERATIONS", "two", 0).is_err());
     }
 
     #[test]

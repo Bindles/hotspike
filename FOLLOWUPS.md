@@ -72,8 +72,9 @@ maintenance, in this order:
    macOS, glibc and dyld retain old worker images while long-lived runtime
    threads hold TLS destructors from them; Iron's view engine registers
    `thread_local!` values with `Drop`. The bounded-generation restart is now
-   implemented: `HOTSPIKE_MAX_GENERATIONS` defaults to 100 on Linux/macOS
-   (0 disables; Windows defaults to 0), counts startup, canary, quarantined
+   implemented: `HOTSPIKE_MAX_GENERATIONS` defaults to 128 on Linux/macOS
+   (0 disables; Windows defaults to 0; startup plus a 100-reload soak stays
+   under 128), counts startup, canary, quarantined
    and failed load attempts, and exits 75 before loading past the cap. `scripts/host-supervisor.sh`
    provides the Unix restart loop and is exercised at the cap by the harness;
    the PowerShell supervisor already handles exit 75 on Windows. Old images
@@ -85,6 +86,10 @@ maintenance, in this order:
    probes are now in `http.rs`, `parse.rs`, `process.rs` and `probe.rs`;
    `run()` still owns every scenario inline. This is a maintenance change, not
    a reliability gate.
+3. **Expose the generation cap and loaded count in the status contract.**
+   `/__hot/status.json`, the CLI and the dashboard cannot yet show how close a
+   host is to `HOTSPIKE_MAX_GENERATIONS`; add the two fields through
+   `shared/src/status.rs` and test them.
 
 Do these only when they are the next measured bottleneck; none blocks use of
 the current tree on Windows.
@@ -514,7 +519,7 @@ build profile shows `cargo` is the dominant remaining cost after item 7.
 From `hotspike/`:
 
 ```bash
-cargo test -p host                     # 25 tests: 20 host + 5 CLI
+cargo test -p host                     # 26 tests: 21 host + 5 CLI
 cargo test -p shared                   # 5 tests
 cargo test -p measure                  # 6 tests: 3 gate + 3 harness
 cargo build --workspace                # also builds the CLI used by the harness
@@ -531,7 +536,8 @@ HOTSPIKE_HEALTH_PATH=/__missing ./target/debug/host.exe # next edit is quarantin
 ```
 
 The harness has 174 checks at the default 20 reloads on Windows (the earlier
-soaks ran 172/492 checks before the two generation-limit checks were added)
+soaks ran 172/492 checks before the two generation-limit checks were added;
+a 100-reload soak fits under the 128-generation Linux/macOS default)
 and checks the native mode (or polling
 off Windows), a content-identical save, the 20-edit burst, the health probe on
 every reload, the quarantine host, the polling fallback, an edit inside a 1.5 s
