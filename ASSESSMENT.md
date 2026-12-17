@@ -6,11 +6,12 @@ historical detail and link here for current gate numbers.
 **Verdict: net positive for the development loop, neutral for normal iron
 users, and not a production runtime.** The framework changes are additive and
 default-on; the reload path buys a roughly 3.9–4.3× faster edit-to-serve loop
-while preserving sessions and database state. The costs are real: a Windows-only
-runtime proof today, an unsafe dylib boundary, compiler/ABI coupling, and a
-large host. None of those costs changes iron's default behavior, and the
-framework's tests pass in the default build (full suite) and the driver-free
-lib build.
+while preserving sessions and database state. The costs are real: runtime
+checks now run on Linux, macOS and Windows through CI, but unload is proven
+only on Windows (Linux/macOS retain old worker images under the TLS policy), an
+unsafe dylib boundary, compiler/ABI coupling, and a large host. None of those
+costs changes iron's default behavior, and the framework's tests pass in the
+default build (full suite) and the driver-free lib build.
 
 ## 1. Did the framework change hurt?
 
@@ -61,6 +62,15 @@ with p99 1.09–1.11 s. The current enforced gates pass too: 172/172 at 20
 reloads and 492/492 at 100, the latter at p50 1.15 s with p99 1.06×, 7,202 swap
 requests and zero failures (`measure-run-2026-12-07-final-100.txt`). A separate loaded stress run still held p99 to
 1.73× the median with 20,116 requests at zero failures.
+
+On 2026-12-17, GitHub Actions run `50007361729` (commit `764f0f2`) passed on
+Ubuntu x86_64 (2 vCPU), macOS arm64 (5 vCPU) and Windows: workspace build, unit
+tests, Iron library tests with default and no default features, and the
+5-reload harness. Hosted CI measured p50 1.36 s / p95 1.37 s on Linux and
+p50 0.71 s / p95 0.86 s on macOS, with the CI-widened tail budgets. Windows also
+passed the native 5-reload harness with its unload and supervisor checks.
+These are short 5-reload checks, not 20/100-reload soaks or a performance-parity
+claim.
 
 ## 3. Reliability work in this pass
 
@@ -117,10 +127,14 @@ rows.
 
 ## 4. Costs and remaining risks
 
-- **Windows x86_64 only has runtime evidence.** Linux and macOS are
-  compile-checked; the macOS CI job deliberately records the dyld/TLS policy
-  instead of proving unload. The repository-root CI workflow has not run in
-  this environment.
+- **Runtime evidence is cross-platform; unload is Windows-only.** CI now runs
+  the 5-reload harness on Linux (x86_64) and macOS (arm64), both with polling
+  and `--allow-unload-leak`; old worker images stay mapped there because
+  glibc/dyld retain libraries while live runtime threads hold TLS destructors
+  from Iron's view-engine `thread_local!` state. Linux ended with 14 mapped
+  images and RSS 7.2 -> 14.0 MiB over five reloads (about +1.0 MiB per reload);
+  macOS ended with 17 images and RSS 5.1 -> 11.5 MiB over five reloads. Windows
+  proves unload. No Linux/macOS 20/100-reload soak has run.
 - **Unsafe boundary.** `libloading`, generation pinning and manual drop order
   are sound only under the documented contract; a foreign panic still aborts
   the host and relies on the supervisor. Response headers and each body frame
@@ -135,9 +149,10 @@ rows.
   The ledger read can create `_iron_migrations`; the fence itself runs no
   migration. Raw SQL inside a migration is invisible to the operation
   classifier.
-- **Not proven:** startup destructive-migration fencing, a real
-  promotion-time route failure (the test hook forces the failure), CLI
-  `--watch`, and sustained cross-platform runs.
+- **Not proven:** unload and long-run memory stability on Linux/macOS,
+  startup destructive-migration fencing, a real promotion-time route failure
+  (the test hook forces the failure), CLI `--watch`, and sustained
+  cross-platform runs.
 - **Complexity.** The host and harness are large; extracting a reusable
   `iron-hot` crate is the right follow-up before this ships in `iron dev`.
 
@@ -166,6 +181,20 @@ rows.
   and the harness has no compiler warnings.
 - CI runs the iron library suite in both default and driver-free builds, not
   only the host consumers.
+- The host now uses Iron's Tokio feature set instead of `full`; `full` enabled
+  `parking_lot`, and worker-only builds did not see the host feature, which
+  changed shared dylib layouts on Linux (deadlock releasing a write lock) and
+  macOS (crash reading `Context`). Host and worker Tokio features must stay
+  identical.
+- Windows source edits in `measure` normalize CRLF before matching anchors and
+  restore the original line endings, so the harness passes on a CRLF checkout.
+  The polling watcher now waits for the 40 ms quiet period before a follow-up
+  build, so a burst that outlasts one fast build still coalesces.
+- The harness waits for a stable serving window after the 20-edit burst, so a
+  trailing native event cannot change the generation during the template check.
+  The supervisor drain wait reads a test-only in-flight file instead of polling
+  an HTTP hook that can stall behind the blocking `/slow` handler on a small
+  runner.
 - The final evidence is checked in as
   `measure-run-2026-12-07-final-20.txt` (20 reloads),
   `measure-run-2026-12-07-final-100.txt` (100 reloads), and
@@ -181,8 +210,10 @@ Keep the work, but keep the claims narrow:
    runtime.
 2. Keep the framework changes additive and default-on; do not make a reloadable
    worker the default way to build an iron app.
-3. Make CI green on Linux/macOS/Windows, with macOS's unload policy recorded
-   honestly, before calling portability proven.
+3. Keep CI green on Linux/macOS/Windows, with the Linux/macOS TLS unload
+   policy recorded honestly; address the unload limit (move view state off TLS
+   or add a measured bounded-generation restart) before calling portability
+   proven.
 4. Extract the loader/watch/journal/fence/dashboard into `iron-hot`; shrink the
    host to composition and keep the ABI/manifest contract.
 5. Keep the new tail and recovery checks as the reliability gate; do not

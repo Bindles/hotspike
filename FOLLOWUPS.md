@@ -46,7 +46,7 @@ that can be built without one.
 | 7 | **Build supersession and one-slot queue** | 4 | M | medium | **Implemented** |
 | 8 | **Health-gated swap and bad-generation quarantine** | 4 | M | medium | **Implemented** |
 | 9 | **Crash/framework-change supervisor** | 4 | S | medium | **Restart + unexpected exit exercised; no listener handoff** |
-| 10 | **Cross-platform CI and unload gate** | 4 | S/M | low | **Workflow added; local checks pass; runner execution pending** |
+| 10 | **Cross-platform CI and unload gate** | 4 | S/M | low | **CI green on Linux/macOS/Windows; Linux/macOS use TLS unload policy** |
 | 11 | **Status dashboard / `hotspike status` CLI** | 3 | S/M | low | **Implemented + automated** |
 | 12 | **Route allowlist / breaking-route preflight** | 3 | M | medium | Deferred — needs stable route identity |
 | 13 | **Worker-facing reload API and drain barrier** | 3 | M | medium | Deferred — ABI surface, no measured need |
@@ -63,15 +63,17 @@ the automated harness or covered across platforms.
 
 ## Current queue
 
-The Windows development product is complete and measured; items 12–16 are not
-required for that claim and stay deferred for the reasons in the table. What
-remains is maintenance, in this order:
+The Windows development product is complete and measured, and the CI short
+profile runs on Linux, macOS and Windows. Items 12–16 are not required for that
+claim and stay deferred for the reasons in the table. What remains is
+maintenance, in this order:
 
-1. **Put hotspike under version control, then execute the CI matrix.** The
-   workspace root is not a Git repository, so `.github/workflows/hotspike.yml`
-   is not attached to a remote and cannot run. This is a repository/setup task,
-   not code; local Linux and macOS `cargo check` passes are not runtime
-   evidence. Until it is resolved, Windows remains the only executed path.
+1. **Bound the Linux/macOS unload leak.** Windows proves unload. On Linux and
+   macOS, glibc and dyld retain old worker images while long-lived runtime
+   threads hold TLS destructors from them; Iron's view engine registers
+   `thread_local!` values with `Drop`. CI records this with
+   `--allow-unload-leak`; moving that view state off TLS or adding a measured
+   bounded-generation restart is needed before `iron dev` on those systems.
 2. **Split `measure/src/main.rs` into named scenarios.** The math and report
    code are already extracted; `run()` still owns every scenario inline. This
    is a maintenance change, not a reliability gate.
@@ -323,8 +325,10 @@ loaded; p95 under a burst is no worse than serial.
 records the tree the running build started from, so every edit made during that
 build collapses into at most one follow-up build with the latest content. The
 harness starts `v300`, waits for `state: building`, writes `v301`–`v319` at
-15 ms intervals, and requires generation `+1..+2`, the page at `v319`, and a
-rising `watch_coalesced` counter. Observed: 23 → 25, page `v319`, coalesced
+5 ms intervals, and requires generation `+1..+2`, the page at `v319`, and a
+rising `watch_coalesced` counter. The polling fallback now also waits for the
+40 ms quiet period before a follow-up build, so a burst that outlasts one build
+still collapses into one queued build. Observed: 23 → 25, page `v319`, coalesced
 69 → 135 (`archive/measure-runs-2026-12-07/measure-run-2026-12-07-watcher-r1.txt`).
 
 ### 8. Health-gated swap and quarantine
@@ -360,19 +364,27 @@ The generation body should make that safe, but only a real platform run proves
 it.
 
 **Added:** the repository-root `.github/workflows/hotspike.yml` runs a matrix of Ubuntu, macOS and
-Windows. Each job builds the workspace, runs `cargo test -p host -p shared`, and
-runs the harness with `HOTSPIKE_RELOADS=5` (its minimum; polling on Linux/macOS, native on
-Windows) and enforces the relative tail and liveness gate with CI-widened
-budgets (`HOTSPIKE_TAIL_P95_RATIO=3`, `HOTSPIKE_TAIL_P99_RATIO=5`,
-`HOTSPIKE_TAIL_MAX_MS=30000`; hosted runners are noisy and five samples make p95
-the maximum, but a hung build still fails), uploading `target/measure/` on
-failure. The harness includes the
-repeated reload, in-flight request, drain and unload checks, so a platform
-unload failure fails the job rather than being ignored.
+Windows. Each job clones public Iron beside the workspace, builds the
+workspace, runs `cargo test -p host -p shared -p measure`, runs Iron's library
+suite in default and driver-free builds, and runs the harness with
+`HOTSPIKE_RELOADS=5` (its minimum; polling on Linux/macOS, native on Windows)
+with CI-widened tail budgets (`HOTSPIKE_TAIL_P95_RATIO=3`,
+`HOTSPIKE_TAIL_P99_RATIO=5`, `HOTSPIKE_TAIL_MAX_MS=30000`). Linux and macOS
+pass `--allow-unload-leak` because old workers stay mapped there; Windows still
+proves unload. Failed runs upload `target/measure/`.
 
-**Not executed:** the workflow has not run anywhere; only the Windows harness
-has been observed. Do not treat it as evidence for Linux or macOS until a run
-is green. **Acceptance:** each platform green; no p50 parity claim from CI.
+**Executed:** run `50007361729` (commit `764f0f2`, 2026-12-17) is green on
+Linux x86_64 (2 vCPU), macOS arm64 (5 vCPU) and Windows. The short CI runs
+measured p50 1.36 s / p95 1.37 s on Linux and p50 0.71 s / p95 0.86 s on macOS
+(5 samples; not a parity claim). The CI iterations also found and fixed the
+host/worker Tokio feature mismatch (`full` enabled `parking_lot`, changing
+shared dylib layouts), CRLF source-anchor edits on the Windows checkout,
+polling-burst builds spanning more than one build, a native burst trailing
+event that could change the generation during the template check, and the
+supervisor in-flight probe stalling behind a blocking `/slow` handler on a
+small runner. Linux ended with 14 mapped worker images and macOS with 17;
+their unload and long-run memory gate remain unproven. **Acceptance:** each
+platform green; no p50 parity claim from CI.
 
 ## Lower-value or premature
 
@@ -477,8 +489,9 @@ build profile shows `cargo` is the dominant remaining cost after item 7.
   offered. The automated scenario covers two clients, promotion, rollback,
   session separation and drain to one generation; a canary request pinned
   across rollback is still a manual check.
-- Linux/macOS remain unmeasured. The Windows number is the only measured
-  baseline.
+- Linux/macOS have only a 5-reload CI short profile; they have no 20/100-reload
+  soak and do not prove unload. The Windows number is the only measured
+  performance baseline.
 
 ## Verification commands
 

@@ -10,18 +10,19 @@ fixed the platform assumptions that were already wrong.
 
 | OS | Runtime status | Evidence |
 |---|---|---|
-| Windows 11 x86_64 | **Measured: 172/172 at the default 20 reloads and 492/492 at 100 (`measure-run-2026-12-07-final-20.txt`, `measure-run-2026-12-07-final-100.txt`); a clean 175-check run (`archive/measure-runs-2026-12-07/measure-run-2026-12-07-features-r6.txt`) was the earlier absolute-speed baseline** | Current performance, loaded-stress result and limits are maintained in `ASSESSMENT.md`; one 4.0 MiB image mapped |
-| Linux x86_64 | **Not run** | harness type-checks for the target; the `/proc/<pid>/maps` unload check compiles but has never executed; the CI workflow added on 2026-12-07 has not run |
-| macOS (x86_64/arm64) | **Not run; structural risk** | dyld may refuse to unload a dylib that uses TLS, and Rust's standard library does; the harness fails on that unless `--allow-macos-leak` is passed for the policy run; CI is added but unexecuted |
+| Windows 11 x86_64 | **Measured: 172/172 at the default 20 reloads and 492/492 at 100 (`measure-run-2026-12-07-final-20.txt`, `measure-run-2026-12-07-final-100.txt`); a clean 175-check run (`archive/measure-runs-2026-12-07/measure-run-2026-12-07-features-r6.txt`) was the earlier absolute-speed baseline.** CI's 5-reload short profile also passes on Windows. | Current performance, loaded-stress result and limits are maintained in `ASSESSMENT.md`; one 4.0 MiB image mapped (unload proven) |
+| Linux x86_64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy).** | GitHub Actions run `50007361729`, commit `764f0f2`, Ubuntu 2 vCPU, polling: build, unit tests, Iron default/driver-free tests and harness pass; p50 1.36 s / p95 1.37 s, 14 mapped worker images, RSS 7.2 -> 14.0 MiB over 5 reloads (about +1.0 MiB per reload); no 20/100-reload soak; unload not proven |
+| macOS arm64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy).** | Same run, macOS 5 vCPU, polling: the same jobs pass with `--allow-unload-leak`; p50 0.71 s / p95 0.86 s, 17 mapped worker images, RSS 5.1 -> 11.5 MiB over 5 reloads; no 20/100-reload soak; unload not proven |
 
-This machine has no WSL distribution, no Docker and no macOS host, so Linux and
-macOS could not be measured here. I did not install an OS to get a number: that
-is a system-level change, and the point of this step is that the other two
-platform runs are now one command each. The repository-root
-`.github/workflows/hotspike.yml` runs that command (short profile) on Ubuntu,
-macOS and Windows, but it has not executed; it is a proposal, not evidence.
-The macOS job adds `--allow-macos-leak` for the documented dyld/TLS policy, so
-it does not prove the unload gate there.
+This machine has no WSL distribution, no Docker and no macOS host, so the
+Linux and macOS numbers come from GitHub-hosted runners, not this machine. The
+repository-root `.github/workflows/hotspike.yml` runs the short profile on
+Ubuntu, macOS and Windows; run `50007361729` on commit `764f0f2` is green on
+all three. Linux and macOS pass `--allow-unload-leak` because glibc/dyld keep
+old workers mapped while live runtime threads hold TLS destructors (see
+below); that flag records the policy and does not prove unload. The CI runs
+use 5 reloads and are not a substitute for the 20/100-reload Windows baseline
+or for a Linux/macOS soak.
 
 Environment measured: Windows 11 (build 26300), `rustc 1.100.1
 x86_64-pc-windows-gnu`, `cargo 1.100.1`, 12 logical CPUs, warm `target/`.
@@ -60,8 +61,9 @@ from the OS — Windows process module list, Linux `/proc/<pid>/maps`, macOS
 `vmmap` plus `lsof` — by *filename* (one image, not one memory region), and is
 corroborated by RSS: the first reloads fault the image in, and the last five
 clean reloads are steady state. The probes and the slope fail closed on Linux
-and macOS; `--allow-macos-leak` is the deliberate exception for recording a
-leak, and it skips the slope too.
+and macOS; `--allow-unload-leak` (`--allow-macos-leak` is an alias) is the
+deliberate exception for recording the TLS leak policy, and it skips the slope
+too.
 
 ## Build profile: 3.54 s standalone → 0.94 s watcher build, 4.51 s → 1.09 s reload
 
@@ -368,26 +370,34 @@ no-driver configuration is a portability step, not only a faster link.
 
 These are the reasons the plan says "eventually" and not "done":
 
-1. **`dlclose` is allowed to do nothing.** libloading's own documentation says
-   `Library::close` "might be a no-op, depending on the flags with which the
-   `Library` was opened, what library was opened or other platform specifics"
+1. **Linux keeps worker images mapped when TLS destructors are live.** libloading's
+   own documentation says `Library::close` "might be a no-op, depending on the
+   flags with which the `Library` was opened, what library was opened or other
+   platform specifics"
    ([libloading docs](https://docs.rs/libloading/latest/libloading/struct.Library.html#method.close)).
    Linux's `dlclose` unloads only when the reference count reaches zero and no
    other object still needs a symbol from it
-   ([dlopen(3)](https://man7.org/linux/man-pages/man3/dlopen.3.html)). Our loads
-   are local and use no global symbols, so Linux is *expected* to unload — the
-   `/proc` check is how that expectation gets tested.
-2. **macOS is likely to keep every generation mapped.** dyld refuses to unload
-   images that use thread-local storage, and normal Rust binaries use TLS; the
-   Rust unsafe-code-guidelines discussion puts it plainly: "macOS just blocks
+   ([dlopen(3)](https://man7.org/linux/man-pages/man3/dlopen.3.html)).
+   The 2026-12-17 CI run showed 14 mapped worker `.so` images at the end and
+   RSS growth of about 1.0 MiB per reload. glibc also refuses to unload a DSO
+   while a live thread holds a TLS destructor registered by it; Iron's view
+   engine initializes `thread_local!` `RefCell` values in
+   `view/assets.rs` (`ROOTS`) and `view/engine.rs` (`CAPTURES`) on the Tokio
+   request threads on every render. Those threads outlive generations, so the
+   old image cannot leave the address space. The Linux policy run records
+   this; it is not a pass of the unload gate. Moving render state off TLS (or
+   a bounded-generation restart) is required for Linux/macOS parity.
+2. **macOS keeps every generation mapped for the same TLS reason.** dyld
+   refuses to unload images that use thread-local storage; the Rust
+   unsafe-code-guidelines discussion puts it plainly: "macOS just blocks
    unloading libraries with TLS entirely"
    ([rust-lang/unsafe-code-guidelines#526](https://github.com/rust-lang/unsafe-code-guidelines/issues/526)).
-   If that holds here, RSS grows by roughly one resident image per reload (~4.0
-   MiB in the current build; ~122 MiB before the profile work), which is not
-   acceptable indefinitely. `iron dev` on
-   macOS would then need a bounded-generation policy (reload N times, then a
-   supervised restart) or a much smaller release worker — both measurable, but
-   only on a Mac.
+   CI observed 17 mapped worker images at the end and RSS of 11.5 MiB after
+   five reloads (5.1 MiB after startup). This is the recorded
+   `--allow-unload-leak` policy, not a pass of the unload gate. `iron dev` on
+   Linux/macOS needs a bounded-generation policy (reload N times, then a
+   supervised restart), a much smaller release worker, or view state moved off
+   TLS; all are measurable, but the first two are not implemented here.
 3. **Windows cannot overwrite a loaded DLL.** The stage-copy design already
    handles this: each generation is a new file, and the old file is deleted only
    after the library is unmapped. FreeLibrary runs TLS destructors on the
@@ -436,18 +446,20 @@ These are the reasons the plan says "eventually" and not "done":
 Do not extract the loader into a crate, generate a host/worker split, or add
 `iron dev` until:
 
-1. **Linux:** `./target/debug/measure` exits 0 with all checks, the probe sees
-   the current library in `/proc/<pid>/maps`, the old path is gone, and RSS is
-   flat after the first generation. An unreadable probe is a failure, not a
-   pass: deleting a mapped `.so` is legal on Linux, so the staged-file count
-   proves nothing there.
-2. **macOS:** the same run completes; `vmmap`/`lsof` see the current library;
-   more than one image fails the run (pass `--allow-macos-leak` only to record
-   the leak and size the cap); and the report gives the image count and RSS
-   slope over all 20 reloads. If dyld keeps generations, a cap or a
-   different unload strategy is designed **and measured** before extraction.
-3. **Windows:** three consecutive runs pass every check (132 today), stay under
-   2 s (p50
+1. **Linux (runtime gate met; unload gate open):** the 5-reload CI harness exits
+   0 with `--allow-unload-leak`, including reload, session, DB, failure and
+   load checks. The strict run without the flag still fails: the probe sees 14
+   mapped images and RSS grows. The unload gate remains open until old images
+   leave `/proc/<pid>/maps` and RSS is flat after the first generation; an
+   unreadable probe is a failure, not a pass.
+2. **macOS (runtime gate met; unload gate open):** the same 5-reload CI run
+   passes with `--allow-unload-leak`; `vmmap`/`lsof` see the current library
+   and the report records 17 images. Do not remove the flag or call unload
+   proven until the image count is one and the RSS slope is measured over all
+   20 reloads. A generation cap or moving view state off TLS must be designed
+   **and measured** before extraction.
+3. **Windows:** three consecutive runs pass every check (172 at 20 reloads, 492
+   at 100 today), stay under 2 s (p50
    1.09 s, p95 1.11 s, max 1.24–1.26 s) and keep one mapping. A 100-reload
    tail run must also pass and report its p99 (here p99 1.19 s, max 1.24 s).
    Exact timings vary by a few hundredths, or by a few tenths when a build
@@ -462,14 +474,16 @@ that the same harness measures; it is met on this machine (p50 1.09 s, p95
 1.11 s, max 1.24–1.26 s across three runs; 100-reload p99 1.19 s), and the
 profile that achieves it is recorded above. The separate
 **0.77 s** target is not met; the measured floor
-and the architecture it would require are in `FEASIBILITY.md`. Linux and macOS
-must reproduce the <2 s result with their own system linkers before it is a
-cross-platform claim.
+and the architecture it would require are in `FEASIBILITY.md`. The 5-reload CI
+runs measured p50 1.36 s on Linux and p50 0.71 s on macOS with their system
+linkers; that is a short hosted-runner check, not a 20/100-reload parity claim.
 
 ## Limits of this evidence
 
-- Only x86_64 Windows, development profile with debuginfo off and symbols
-  stripped. No arm64 Windows, no Linux, no macOS, no release build.
+- Windows performance is x86_64 only (development profile with debuginfo off
+  and symbols stripped). CI adds 5-reload runtime checks on Linux x86_64 and
+  macOS arm64 (hosted, noisy); no arm64 Windows, no Linux/macOS 20/100-reload
+  soak, no release build.
 - **0.77 s was not reached.** The measured floor is p50 1.09 s (minimum 1.05 s);
   the final hardening runs measure p50 1.03–1.09 s with a 40 ms settle.
   `FEASIBILITY.md`
@@ -524,9 +538,10 @@ cross-platform claim.
 - The listener is evidenced by the same process and port plus zero connection
   errors, not by a socket-identity probe; a same-process rebind between
   requests would not be detected.
-- The macOS leak proof is `vmmap`/`lsof` image names plus the RSS slope; the
-  slope is the backstop if a probe cannot name an unlinked image, and it is
-  skipped only when `--allow-macos-leak` asks for the leak to be recorded.
+- The Linux/macOS leak proof is `/proc/<pid>/maps` or `vmmap`/`lsof` image
+  names plus the RSS slope; the slope is the backstop if a probe cannot name an
+  unlinked image, and it is skipped only when `--allow-unload-leak` asks for
+  the TLS leak policy to be recorded.
 - `rustc` provenance **is** part of `ABI_FINGERPRINT` via `crates/iron/build.rs`;
   the framework fingerprint separately covers source, lock and host changes.
   A toolchain mismatch is refused at load, not silently called.
@@ -555,8 +570,9 @@ cargo build -p measure
 echo $?                    # 0 = every check passed
 ```
 
-On macOS a leaking run exits non-zero by design; add `--allow-macos-leak` only
-when the point is to record the leak and size the policy.
+On Linux and macOS a leaking run exits non-zero by design; add
+`--allow-unload-leak` (the old `--allow-macos-leak` spelling still works) only
+when the point is to record the TLS policy and size a bound.
 
 The harness leaves `target/measure/report.txt` and `target/measure/host.log`.
 It restores `handlers/src/lib.rs`, `handlers/Cargo.toml` and the ERB on exit.

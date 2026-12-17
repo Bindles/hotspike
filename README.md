@@ -1,7 +1,9 @@
 # hotspike — development hot reload for iron
 
-**Status: the Windows development implementation is complete; portability is
-still unproven, and this is not a production runtime.** A development-only
+**Status: the development implementation is complete and measured on Windows;
+the Linux, macOS and Windows CI matrix also runs the short harness. Linux and
+macOS retain old worker images (TLS unload policy), and this is not a
+production runtime.** A development-only
 implementation (kept in a private repository beside an Iron checkout) proving
 that an iron app can replace its code **in the running process** without
 rebinding the listener or restarting the host. It is not a restart loop and not
@@ -76,7 +78,7 @@ folder; keep `Cargo.lock` beside `Cargo.toml`.
 - `measure/` — a harness with no external dependencies (it shares the small
   path-only `shared` crate) that drives every scenario below on a free port and
   prints comparable timings and checks. See `PORTABILITY.md` for
-  the measured results and the Linux/macOS gate.
+  the measured results, the CI short profile and the Linux/macOS unload limits.
 - `host/src/bin/hotspike.rs` — a std-only CLI (`status`, `--url`, `--json`,
   `--watch`) over the same status surfaces; `host` also serves a small HTML
   dashboard at `/__hot/dashboard` and the applied-migration ledger at
@@ -111,8 +113,10 @@ Windows-GNU when the toolchain ships it, otherwise the system default.
 
 The current harness has **172 checks at the default 20 reloads on Windows**
 (492 at 100 reloads; the supervisor, native-path, injected-overflow,
-hand-started-linker and crash scenarios are `#[cfg(windows)]`, so about 163
-should run elsewhere; that has not been executed here). It covers
+hand-started-linker and crash scenarios are `#[cfg(windows)]`, so the
+5-reload CI profile runs fewer checks on Linux and macOS). CI executes that
+short harness on Ubuntu, macOS and Windows; Linux and macOS use polling and
+the `--allow-unload-leak` TLS policy (see `PORTABILITY.md`). It covers
 the historical 132 plus native/polling watch mode, content-hash skipping, a
 20-edit burst, the health gate, a quarantine host, the overflow path, a
 startup-edit scenario, the drain bound, four concurrent readers and one writer
@@ -153,9 +157,10 @@ in `archive/measure-runs-2026-12-07/measure-linker-ab-2026-12-07.txt` found they
 and were linking with GNU ld (1083 vs 944–947 ms build). That is the harness
 configuration, not the code: both the harness and a hand-started host now select
 the same linker automatically (see Run).
-On macOS a run that keeps more than one generation mapped fails unless
-`--allow-macos-leak` is passed; see `PORTABILITY.md` for the table and for what a
-Linux or macOS run must prove.
+On Linux (glibc) and macOS (dyld) a run that keeps more than one generation
+mapped fails unless `--allow-unload-leak` is passed (`--allow-macos-leak` is
+kept as an alias); see `PORTABILITY.md` for the TLS cause, the CI results and
+what remains unproven.
 
 A detailed net-impact assessment for the framework is in
 [`ASSESSMENT.md`](ASSESSMENT.md).
@@ -439,8 +444,11 @@ that inflated builds).
 5. **ABI drift is UB.** The worker/host handshake plus the framework fingerprint
    (manifests, lock, host, shared, iron) must refuse a mismatched load.
 6. **TLS and unloading.** Windows runs TLS destructors on the unloading thread;
-   other threads leak. macOS may refuse to unload a dylib that uses TLS, so a
-   bounded-generation mode is the fallback there; `PORTABILITY.md` measures it.
+   other threads leak. Linux (glibc) and macOS (dyld) keep a library mapped
+   while live runtime threads hold TLS destructors from it; Iron's view engine
+   registers `thread_local!` values with `Drop`, so old worker images stay
+   loaded there. A bounded-generation mode or moving that view state off TLS is
+   the fallback; `PORTABILITY.md` records the measured CI policy.
 7. **Host-level changes restart.** `Cargo.toml`, `Cargo.lock`, `host/src`, the
    shared layout and iron changes are supervisor work.
 8. **Driver features are build-time.** The spike disables SQLite/Postgres/MySQL
@@ -455,13 +463,18 @@ that inflated builds).
   migration function.
 - SSE/WebSocket streaming through `GenerationBody`; ordinary and buffered bodies
   are exercised.
-- **Linux and macOS at runtime.** The repository-root workflow
-  `.github/workflows/hotspike.yml` builds, unit-tests and runs a short harness on
-  all three platforms, but it has not executed yet; the harness itself has only
-  been run on Windows. The macOS job passes `--allow-macos-leak` because dyld
-  may refuse to unload a TLS-using dylib; it still runs the reload, session, DB
-  and API checks, but that flag means the unload gate is not proven there. See
-  `PORTABILITY.md`.
+- **Unload on Linux and macOS.** CI run `50007361729` (commit `764f0f2`) builds
+  the workspace, runs the unit tests and Iron's default and driver-free library
+  tests, and runs the 5-reload harness on Ubuntu, macOS and Windows. Linux and
+  macOS pass the runtime checks with `--allow-unload-leak`, but old worker
+  images stay mapped there: glibc and dyld keep a library while long-lived
+  runtime threads hold TLS destructors, and Iron's view engine uses
+  `thread_local!` values with `Drop`. Linux CI ended with 14 mapped worker
+  images and RSS 7.2 -> 14.0 MiB over five reloads (about +1.0 MiB per reload);
+  macOS ended with 17 images and RSS 5.1 -> 11.5 MiB. A
+  bounded-generation restart or moving view state off TLS is still needed
+  before claiming unload or long-run memory stability on those systems. Windows
+  still proves unload. See `PORTABILITY.md`.
 - The supervisor's unexpected-exit path is exercised only on Windows (the script
   is PowerShell). The CLI's `--watch` loop is unit-tested and its one-shot forms
   run in the harness; the loop itself is not scripted.
@@ -497,11 +510,12 @@ that inflated builds).
    8 CGUs), that linker choice and gating the DB drivers did the work; the
    worker is 4.0 MiB. The <2 s target is met on Windows.
    **The 0.77 s target is deprioritized, not met** (see `FEASIBILITY.md`); the
-   active target is the relative tail in `ASSESSMENT.md`. Linux/macOS still
-   need their own measured run, and a worker that actually uses a SQL driver
-   will be larger.
-4. **Migrate a real app:** after the Linux/macOS gate in `PORTABILITY.md` passes
-   (or macOS gets a measured generation cap), convert the blog example, run its
+   active target is the relative tail in `ASSESSMENT.md`. CI adds a short
+   5-reload Linux/macOS runtime check (not a 20/100-reload soak), and a worker
+   that actually uses a SQL driver will be larger.
+4. **Migrate a real app:** after the Linux/macOS unload limit in
+   `PORTABILITY.md` is handled (move Iron's view state off TLS or add a
+   measured bounded-generation restart), convert the blog example, run its
    controller tests, exercise a new and a failed migration, sessions, views and
    the DB adapter (memory/file/SQLite), then add CI coverage and the
    release-static path.
