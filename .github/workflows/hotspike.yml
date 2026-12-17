@@ -57,22 +57,25 @@ jobs:
       # enforced: hosted runners are noisy, so CI widens the ratios (3x p95,
       # 5x p99) and the maximum-latency ceiling (30 s) instead of skipping
       # them. Run the default locally for the strict 2x/3x/15 s gate.
-      - name: End-to-end harness (Linux)
+      # Linux (glibc) and macOS (dyld) retain a worker library while
+      # long-lived runtime threads hold TLS destructors from it (iron's view
+      # engine has thread_local values with Drop). The flag records that
+      # policy instead of pretending the unload check passed; the rest of the
+      # harness, including sessions, DB, reloads and failure paths, still runs.
+      # Windows proves real unload by deleting the mapped DLL and by module list.
+      - name: End-to-end harness (Linux, TLS unload policy)
         if: runner.os == 'Linux'
         shell: bash
         env:
           HOTSPIKE_WATCH: poll
-        run: ./target/debug/measure
+        run: ./target/debug/measure --allow-unload-leak
 
-      # macOS may refuse to unload a TLS-using dylib; the flag records that
-      # platform policy instead of pretending the unload check passed. The
-      # rest of the harness, including sessions, DB and reloads, still runs.
-      - name: End-to-end harness (macOS, leak policy)
+      - name: End-to-end harness (macOS, TLS unload policy)
         if: runner.os == 'macOS'
         shell: bash
         env:
           HOTSPIKE_WATCH: poll
-        run: ./target/debug/measure --allow-macos-leak
+        run: ./target/debug/measure --allow-unload-leak
 
       - name: End-to-end harness (Windows)
         if: runner.os == 'Windows'

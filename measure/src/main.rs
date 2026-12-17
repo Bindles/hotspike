@@ -76,7 +76,13 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let root = std::env::current_dir().map_err(|error| format!("current directory: {error}"))?;
-    let allow_macos_leak = std::env::args().any(|arg| arg == "--allow-macos-leak");
+    // Linux (glibc) and macOS (dyld) keep a worker mapped while long-lived
+    // runtime threads hold TLS destructors from it (iron's view engine uses
+    // thread_local values with Drop). On those platforms the flag records the
+    // leak policy instead of pretending the unload gate passed. The old
+    // macOS-only spelling stays accepted.
+    let allow_unload_leak =
+        std::env::args().any(|arg| arg == "--allow-unload-leak" || arg == "--allow-macos-leak");
     if !root.join(WORKER_SRC).is_file() {
         return Err(format!(
             "run this from the hotspike root; {} is missing in {}",
@@ -624,7 +630,7 @@ fn run() -> Result<(), String> {
         }
         for step in 1..20 {
             worker.set_const("VERSION", &format!("v{}", 300 + step))?;
-            thread::sleep(Duration::from_millis(15));
+            thread::sleep(Duration::from_millis(5));
         }
         wait_generation(&client, before.generation + 1, RELOAD_TIMEOUT)?;
         let page = wait_page_version(&client, last, Duration::from_secs(60))?;
@@ -1139,7 +1145,8 @@ fn run() -> Result<(), String> {
         .unwrap_or(0);
     let half_image = staged.bytes / 2;
     let enough_rss_samples = samples.len() >= 10;
-    let slope_ok = if cfg!(target_os = "macos") && allow_macos_leak {
+    let leak_policy = matches!(std::env::consts::OS, "linux" | "macos") && allow_unload_leak;
+    let slope_ok = if leak_policy {
         true
     } else {
         enough_rss_samples && growth <= half_image && total_growth <= staged.bytes
@@ -1202,11 +1209,16 @@ fn run() -> Result<(), String> {
                 let leaked = paths.len() > 1;
                 report.check(
                     "macOS did not keep an old generation mapped",
-                    !leaked || allow_macos_leak,
+                    !leaked || allow_unload_leak,
                     if leaked {
                         format!(
-                            "dyld kept {} images; --allow-macos-leak records the policy run",
-                            paths.len()
+                            "dyld kept {} images; {} records the TLS policy run",
+                            paths.len(),
+                            if allow_unload_leak {
+                                "--allow-unload-leak"
+                            } else {
+                                "pass --allow-unload-leak to"
+                            }
                         )
                     } else {
                         "one image".to_string()
@@ -1216,6 +1228,32 @@ fn run() -> Result<(), String> {
                     "macOS unload",
                     format!(
                         "dyld kept {} image(s) including the current one",
+                        paths.len()
+                    ),
+                );
+            } else if cfg!(target_os = "linux") {
+                let leaked = paths.len() > 1;
+                report.check(
+                    "the old generation left the address space",
+                    !leaked || allow_unload_leak,
+                    if leaked {
+                        format!(
+                            "glibc kept {} mapping(s) of target/hot; {} records the TLS policy run",
+                            paths.len(),
+                            if allow_unload_leak {
+                                "--allow-unload-leak"
+                            } else {
+                                "pass --allow-unload-leak to"
+                            }
+                        )
+                    } else {
+                        format!("{} mapping(s) of target/hot", paths.len())
+                    },
+                );
+                report.metric(
+                    "Linux unload",
+                    format!(
+                        "glibc kept {} image(s) including the current one",
                         paths.len()
                     ),
                 );
@@ -1545,11 +1583,7 @@ fn run() -> Result<(), String> {
             .ok_or_else(|| "fence baseline page did not parse".to_string())?
             .version;
         let before = fence_client.status_json()?;
-        worker.write(
-            &worker
-                .read()?
-                .replace(EMPTY_MIGRATIONS, DESTRUCTIVE_MIGRATIONS),
-        )?;
+        worker.replace(EMPTY_MIGRATIONS, DESTRUCTIVE_MIGRATIONS)?;
         let started = Instant::now();
         let mut refused = None;
         while started.elapsed() < Duration::from_secs(60) {
@@ -1628,11 +1662,7 @@ fn run() -> Result<(), String> {
         );
         drop(allowed);
         clean_staging(&root)?;
-        worker.write(
-            &worker
-                .read()?
-                .replace(DESTRUCTIVE_MIGRATIONS, EMPTY_MIGRATIONS),
-        )?;
+        worker.replace(DESTRUCTIVE_MIGRATIONS, EMPTY_MIGRATIONS)?;
     }
 
     // ----- a hand-started host selects the linker itself ------------------
@@ -2941,11 +2971,7 @@ impl SourceFile {
     fn replace(&self, old: &str, new: &str) -> Result<(), String> {
         let raw = self.read()?;
         let crlf = raw.contains("\r\n");
-        let current = if crlf {
-            raw.replace("\r\n", "\n")
-        } else {
-            raw
-        };
+        let current = if crlf { raw.replace("\r\n", "\n") } else { raw };
         if !current.contains(old) {
             return Err(format!(
                 "source anchor not found in {}: {old:?}",
@@ -2959,11 +2985,7 @@ impl SourceFile {
     fn set_const(&self, name: &str, value: &str) -> Result<(), String> {
         let raw = self.read()?;
         let crlf = raw.contains("\r\n");
-        let current = if crlf {
-            raw.replace("\r\n", "\n")
-        } else {
-            raw
-        };
+        let current = if crlf { raw.replace("\r\n", "\n") } else { raw };
         let marker = format!("const {name}: &str = \"");
         let mut out = String::with_capacity(current.len());
         let mut found = false;

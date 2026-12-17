@@ -1557,7 +1557,26 @@ async fn watch_polling(hot: Arc<Hot>, mut built: SourceTree) {
                 meta = meta_now;
                 break;
             }
-            built = after;
+            // A burst of saves can outlast one build. Wait for the quiet
+            // period before the follow-up build so intermediate trees are
+            // collapsed into one build, matching the native watcher's rule.
+            let mut latest = after;
+            let mut window = watch::SettleWindow::start();
+            let mut last_meta = meta_now;
+            while !window.ready() {
+                tokio::time::sleep(SOURCE_POLL).await;
+                let next_meta = watch::metadata_stamp(&hot.source_root());
+                if next_meta == last_meta {
+                    continue;
+                }
+                last_meta = next_meta;
+                let next = SourceTree::scan(&hot.source_root());
+                if next != latest {
+                    latest = next;
+                    window.touch();
+                }
+            }
+            built = latest;
             run_reload(&hot, built.stamp).await;
         }
     }
