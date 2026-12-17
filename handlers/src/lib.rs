@@ -77,8 +77,14 @@ impl Controller for Hello {
 
     async fn show(&mut self) -> Result<Response> {
         // Test-only: a real handler should await a host-owned async service.
-        // A worker-owned thread/timer would outlive the dylib.
-        std::thread::sleep(Duration::from_secs(8));
+        // A worker-owned thread/timer would outlive the dylib. Drain tests run
+        // on slow runners can raise the hold with HOTSPIKE_TEST_SLOW_SECS so a
+        // reload never outlasts the pinned request.
+        let seconds = std::env::var("HOTSPIKE_TEST_SLOW_SECS")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(8);
+        std::thread::sleep(Duration::from_secs(seconds));
         Ok(Response::text(SLOW))
     }
 }

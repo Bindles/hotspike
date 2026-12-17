@@ -102,7 +102,9 @@ copies every body and trailer frame into host-owned memory while the generation
 is still pinned. The drain checks also wait on a test-only worker in-flight
 file (`HOTSPIKE_TEST_IN_FLIGHT_FILE`) instead of the `Started GET` log line,
 because current Iron writes a request's log lines only at completion and an
-HTTP probe can stall behind the blocking handler on a small runner.
+HTTP probe can stall behind the blocking handler on a small runner. Drain
+scenarios set `HOTSPIKE_TEST_SLOW_SECS=25` so a slow runner cannot let `/slow`
+finish before the reload completes; the default hold stays 8 s.
 
 ## What was built in this pass
 

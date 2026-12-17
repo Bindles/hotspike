@@ -1801,6 +1801,7 @@ fn run() -> Result<(), String> {
                 ("HOTSPIKE_WATCH", "poll"),
                 ("HOTSPIKE_DRAIN_WARN_MS", "300"),
                 ("HOTSPIKE_DRAIN_KILL_MS", "1500"),
+                ("HOTSPIKE_TEST_SLOW_SECS", "25"),
                 ("HOTSPIKE_TEST_IN_FLIGHT_FILE", in_flight_env.as_str()),
             ],
             "host-drain",
@@ -2134,6 +2135,7 @@ fn run() -> Result<(), String> {
             .current_dir(&root)
             .env("HOTSPIKE_DRAIN_WARN_MS", "300")
             .env("HOTSPIKE_DRAIN_KILL_MS", "1500")
+            .env("HOTSPIKE_TEST_SLOW_SECS", "25")
             .env("HOTSPIKE_TEST_IN_FLIGHT_FILE", &in_flight)
             .stdin(Stdio::null())
             .stdout(Stdio::from(log.try_clone().map_err(|error| {
