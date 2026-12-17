@@ -27,19 +27,26 @@
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::net::TcpListener;
+use std::path::Path;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod http;
 mod metrics;
+mod parse;
+mod probe;
+mod process;
 mod report;
 
+use http::Client;
 use metrics::{fmt_bytes, fmt_ms, fmt_s, pct, pct_u128, tail_is_within};
+use parse::{build_times, linker_name, page, Page, Status};
+use probe::{clean_staging, mapped_staged, rss_bytes, staged};
+use process::{HostProcess, SourceFile};
 use report::Report;
 use shared::status::Status as JsonStatus;
 
@@ -1828,6 +1835,50 @@ fn run() -> Result<(), String> {
         let _ = slow.join();
     }
 
+    // ----- generation limit -----------------------------------------------
+    // A host process must not load worker images without bound on platforms
+    // that retain them. With a limit of two, the initial generation and one
+    // reload are allowed; the next edit exits 75 instead of loading a third.
+    {
+        clean_staging(&root)?;
+        let port = free_port()?;
+        let mut limited_host = HostProcess::start_with(
+            &root,
+            port,
+            &[
+                ("HOTSPIKE_WATCH", "poll"),
+                ("HOTSPIKE_MAX_GENERATIONS", "2"),
+            ],
+            "host-generation-limit",
+        )?;
+        let limited_client = Client::new(port);
+        wait_ready(&limited_client, HOST_READY_TIMEOUT)?;
+        worker.set_const("VERSION", "v970")?;
+        let allowed_page = wait_page_version(&limited_client, "v970", Duration::from_secs(60))
+            .map_err(|error| format!("generation limit first reload: {error}"))?;
+        let allowed_status = limited_client.status()?;
+        report.check(
+            "a host allows reloads up to the generation limit",
+            allowed_status.generation == 2 && allowed_page.version == "v970",
+            format!(
+                "generation {}, page version {}",
+                allowed_status.generation, allowed_page.version
+            ),
+        );
+        worker.set_const("VERSION", "v971")?;
+        let code = limited_host.wait_exit(Duration::from_secs(20));
+        let log = limited_host.log_text();
+        report.check(
+            "a host at its generation limit exits 75 instead of loading again",
+            code == Some(75) && log.contains("worker generation limit 2 reached"),
+            format!(
+                "exit {:?}, log tail {:?}",
+                code,
+                log.lines().last().unwrap_or("")
+            ),
+        );
+    }
+
     // ----- pre-promotion health gate and quarantine -----------------------
     // A separate host, because the gate must reject a generation that loads
     // and answers the listener but fails its configured read-only route.
@@ -2342,6 +2393,105 @@ fn run() -> Result<(), String> {
         thread::sleep(Duration::from_millis(300));
     }
 
+    // ----- Unix supervisor: bounded-generation restart --------------------
+    // The boundary above proves the host exits 75. This scenario proves the
+    // Unix supervisor actually restarts it at the generation limit, so a
+    // long-lived dev session on Linux/macOS stays bounded.
+    #[cfg(unix)]
+    {
+        clean_staging(&root)?;
+        let port = free_port()?;
+        let log_path = root.join("target/measure/supervisor-unix.log");
+        let log = File::create(&log_path)
+            .map_err(|error| format!("could not create {}: {error}", log_path.display()))?;
+        let mut supervisor = Command::new("bash")
+            .arg(root.join("scripts/host-supervisor.sh"))
+            .current_dir(&root)
+            .env("HOTSPIKE_ADDR", format!("127.0.0.1:{port}"))
+            .env("HOTSPIKE_WATCH", "poll")
+            .env("HOTSPIKE_MAX_GENERATIONS", "2")
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(log.try_clone().map_err(|error| {
+                format!("could not clone the supervisor log: {error}")
+            })?))
+            .stderr(Stdio::from(log))
+            .spawn()
+            .map_err(|error| format!("could not start the Unix supervisor: {error}"))?;
+        let supervised = Client::new(port);
+        let first = wait_ready(&supervised, HOST_READY_TIMEOUT)
+            .and_then(|_| supervised.status_json())
+            .ok();
+        let first_pid = first.as_ref().map(|status| status.pid);
+        let mut allowed_page = None;
+        if first_pid.is_some() {
+            worker.set_const("VERSION", "v980")?;
+            allowed_page = wait_page_version(&supervised, "v980", Duration::from_secs(60))
+                .map(Some)
+                .unwrap_or(None);
+        }
+        let mut restarted = None;
+        let mut restarted_page = None;
+        if first_pid.is_some() {
+            worker.set_const("VERSION", "v981")?;
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(60) {
+                if let Ok(status) = supervised.status_json() {
+                    if Some(status.pid) != first_pid
+                        && status.state == "serving"
+                        && status.generation == 1
+                    {
+                        restarted = Some(status);
+                        let page = supervised
+                            .get("/")
+                            .ok()
+                            .and_then(|response| page(&response.body));
+                        if page.as_ref().map(|p| p.version == "v981").unwrap_or(false) {
+                            restarted_page = page;
+                            break;
+                        }
+                    }
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+        let log = fs::read_to_string(&log_path).unwrap_or_default();
+        report.check(
+            "the Unix supervisor restarts at the generation limit",
+            first_pid.is_some()
+                && allowed_page
+                    .as_ref()
+                    .map(|page| page.version == "v980")
+                    .unwrap_or(false)
+                && restarted.is_some()
+                && restarted_page
+                    .as_ref()
+                    .map(|page| page.version == "v981")
+                    .unwrap_or(false)
+                && log.contains("host exited with code 75")
+                && log.contains("worker generation limit 2 reached"),
+            format!(
+                "first pid {:?}, restarted pid {:?}, page {:?}, log tail {:?}",
+                first_pid,
+                restarted.as_ref().map(|status| status.pid),
+                restarted_page.as_ref().map(|page| page.version.clone()),
+                log.lines().last().unwrap_or("")
+            ),
+        );
+        let _ = Command::new("kill")
+            .args(["-TERM", &supervisor.id().to_string()])
+            .status();
+        thread::sleep(Duration::from_millis(500));
+        let _ = supervisor.kill();
+        let _ = supervisor.wait();
+        if let Some(status) = restarted.as_ref() {
+            let _ = Command::new("kill")
+                .args(["-TERM", &status.pid.to_string()])
+                .status();
+        }
+        thread::sleep(Duration::from_millis(300));
+        clean_staging(&root)?;
+    }
+
     let text = report.render();
     fs::create_dir_all(root.join("target/measure")).ok();
     let _ = fs::write(root.join("target/measure/report.txt"), &text);
@@ -2363,107 +2513,6 @@ fn run() -> Result<(), String> {
 }
 
 // ----- HTTP client -------------------------------------------------------
-
-#[derive(Clone)]
-struct Client {
-    address: Arc<String>,
-    cookie: Arc<Mutex<Option<String>>>,
-}
-
-struct Response {
-    status: u16,
-    body: String,
-    set_cookie: Option<String>,
-}
-
-impl Client {
-    fn new(port: u16) -> Client {
-        Client {
-            address: Arc::new(format!("127.0.0.1:{port}")),
-            cookie: Arc::new(Mutex::new(None)),
-        }
-    }
-
-    fn get(&self, path: &str) -> Result<Response, String> {
-        self.get_with(path, Duration::from_secs(30))
-    }
-
-    fn get_with(&self, path: &str, timeout: Duration) -> Result<Response, String> {
-        self.request("GET", path, &[], timeout)
-    }
-
-    fn get_with_header(&self, path: &str, name: &str, value: &str) -> Result<Response, String> {
-        self.request("GET", path, &[(name, value)], Duration::from_secs(30))
-    }
-
-    fn post(&self, path: &str) -> Result<Response, String> {
-        self.request("POST", path, &[], Duration::from_secs(30))
-    }
-
-    fn request(
-        &self,
-        method: &str,
-        path: &str,
-        headers: &[(&str, &str)],
-        timeout: Duration,
-    ) -> Result<Response, String> {
-        let address = self.address.as_str();
-        let socket = address
-            .to_socket_addrs()
-            .map_err(|error| format!("resolve {address}: {error}"))?
-            .next()
-            .ok_or_else(|| format!("no socket address for {address}"))?;
-        let mut stream = TcpStream::connect_timeout(&socket, Duration::from_secs(5))
-            .map_err(|error| format!("connect {address}: {error}"))?;
-        let _ = stream.set_read_timeout(Some(timeout));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-
-        let cookie = self.cookie.lock().unwrap().clone();
-        let mut request =
-            format!("{method} {path} HTTP/1.0\r\nHost: {address}\r\nConnection: close\r\n");
-        if let Some(cookie) = cookie {
-            request.push_str(&format!("Cookie: {cookie}\r\n"));
-        }
-        for (name, value) in headers {
-            request.push_str(&format!("{name}: {value}\r\n"));
-        }
-        request.push_str("\r\n");
-        stream
-            .write_all(request.as_bytes())
-            .map_err(|error| format!("write {path}: {error}"))?;
-        let mut raw = Vec::new();
-        stream
-            .read_to_end(&mut raw)
-            .map_err(|error| format!("read {path}: {error}"))?;
-
-        let response = parse_response(&raw)?;
-        if let Some(cookie) = &response.set_cookie {
-            if let Some(pair) = cookie.split(';').next() {
-                *self.cookie.lock().unwrap() = Some(pair.trim().to_string());
-            }
-        }
-        Ok(response)
-    }
-
-    fn status(&self) -> Result<Status, String> {
-        let response = self.get("/__hot/status")?;
-        parse_status(&response.body)
-            .ok_or_else(|| format!("malformed status body: {:?}", response.body))
-    }
-
-    fn status_json_body(&self) -> Result<String, String> {
-        let response = self.get("/__hot/status.json")?;
-        if response.status != 200 {
-            return Err(format!("status.json returned {}", response.status));
-        }
-        Ok(response.body)
-    }
-
-    fn status_json(&self) -> Result<JsonStatus, String> {
-        let body = self.status_json_body()?;
-        JsonStatus::from_json(&body).ok_or_else(|| format!("malformed status.json body: {body:?}"))
-    }
-}
 
 fn wait_live(client: &Client, want: u64, timeout: Duration) -> Result<JsonStatus, String> {
     let started = Instant::now();
@@ -2493,148 +2542,6 @@ fn wait_live(client: &Client, want: u64, timeout: Duration) -> Result<JsonStatus
         }
         thread::sleep(Duration::from_millis(20));
     }
-}
-
-fn parse_response(raw: &[u8]) -> Result<Response, String> {
-    if raw.is_empty() {
-        return Err("empty response (the connection closed before any header)".to_string());
-    }
-    let split = raw
-        .windows(4)
-        .position(|window| window == &b"\r\n\r\n"[..])
-        .ok_or_else(|| {
-            format!(
-                "malformed response: {:?}",
-                String::from_utf8_lossy(&raw[..raw.len().min(200)])
-            )
-        })?;
-    let head = String::from_utf8_lossy(&raw[..split]);
-    let mut lines = head.split("\r\n");
-    let status_line = lines.next().unwrap_or("");
-    let status: u16 = status_line
-        .split_whitespace()
-        .nth(1)
-        .ok_or_else(|| format!("malformed status line: {status_line:?}"))?
-        .parse()
-        .map_err(|_| format!("malformed status line: {status_line:?}"))?;
-
-    let mut chunked = false;
-    let mut set_cookie = None;
-    for line in lines {
-        let Some((name, value)) = line.split_once(':') else {
-            continue;
-        };
-        let name = name.trim().to_ascii_lowercase();
-        let value = value.trim();
-        if name == "transfer-encoding" && value.eq_ignore_ascii_case("chunked") {
-            chunked = true;
-        }
-        if name == "set-cookie" && set_cookie.is_none() {
-            set_cookie = Some(value.to_string());
-        }
-    }
-
-    let body = if chunked {
-        dechunk(&raw[split + 4..])?
-    } else {
-        raw[split + 4..].to_vec()
-    };
-    Ok(Response {
-        status,
-        body: String::from_utf8_lossy(&body).into_owned(),
-        set_cookie,
-    })
-}
-
-fn dechunk(raw: &[u8]) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    let mut index = 0;
-    loop {
-        let line_end = raw[index..]
-            .windows(2)
-            .position(|window| window == b"\r\n")
-            .map(|offset| index + offset)
-            .ok_or_else(|| "truncated chunk header".to_string())?;
-        let size_text = String::from_utf8_lossy(&raw[index..line_end]);
-        let size = usize::from_str_radix(size_text.split(';').next().unwrap_or("").trim(), 16)
-            .map_err(|_| format!("bad chunk size: {size_text:?}"))?;
-        index = line_end + 2;
-        if size == 0 {
-            return Ok(out);
-        }
-        if index + size > raw.len() {
-            return Err("truncated chunk body".to_string());
-        }
-        out.extend_from_slice(&raw[index..index + size]);
-        index += size + 2;
-    }
-}
-
-// ----- page and status parsing -------------------------------------------
-
-struct Page {
-    version: String,
-    session: i64,
-    db: i64,
-}
-
-struct Status {
-    generation: u64,
-    last_error: String,
-}
-
-fn page(body: &str) -> Option<Page> {
-    Some(Page {
-        version: between(body, "<h1>Yo ", "</h1>")?.trim().to_string(),
-        session: between(body, "<p>session ", "</p>")?.trim().parse().ok()?,
-        db: between(body, "<p>db ", "</p>")?.trim().parse().ok()?,
-    })
-}
-
-/// The display name a host reports before its origin note, e.g. `rust-lld`
-/// from `rust-lld (selected automatically)`.
-/// Every "worker build N ms" line the host logged, in order.
-fn build_times(log: &str) -> Vec<u128> {
-    log.lines()
-        .filter_map(|line| {
-            line.strip_prefix("worker build ")
-                .and_then(|rest| rest.strip_suffix(" ms"))
-                .and_then(|value| value.parse().ok())
-        })
-        .collect()
-}
-
-fn linker_name(label: &str) -> &str {
-    label
-        .split_once(" (")
-        .map(|(name, _)| name)
-        .unwrap_or(label)
-}
-
-fn between<'a>(haystack: &'a str, start: &str, end: &str) -> Option<&'a str> {
-    let from = haystack.find(start)? + start.len();
-    let rest = &haystack[from..];
-    let to = rest.find(end)?;
-    Some(&rest[..to])
-}
-
-fn parse_status(body: &str) -> Option<Status> {
-    let generation = body
-        .lines()
-        .find_map(|line| line.strip_prefix("generation: "))?
-        .trim()
-        .parse()
-        .ok()?;
-    // `last_error` is a whole compiler diagnostic, not one line: keep
-    // everything after the label so the harness can match the real message.
-    let last_error = body
-        .find("last_error: ")
-        .map(|index| body[index + "last_error: ".len()..].trim_end().to_string())
-        .unwrap_or_default();
-    Some(Status {
-        generation,
-        last_error,
-    })
 }
 
 fn wait_ready(client: &Client, timeout: Duration) -> Result<(), String> {
@@ -2901,400 +2808,6 @@ fn wait_page_contains(
 }
 
 // ----- host process and source files -------------------------------------
-
-struct HostProcess {
-    child: Child,
-    log: PathBuf,
-}
-
-impl HostProcess {
-    fn start_with(
-        root: &Path,
-        port: u16,
-        env: &[(&str, &str)],
-        log_name: &str,
-    ) -> Result<HostProcess, String> {
-        Self::start_inner(root, port, env, &[], log_name)
-    }
-
-    /// Start a host with these variables removed from its environment, as a
-    /// plain `cargo run -p host` from a shell without them would.
-    fn start_without(
-        root: &Path,
-        port: u16,
-        remove: &[&str],
-        log_name: &str,
-    ) -> Result<HostProcess, String> {
-        Self::start_inner(root, port, &[], remove, log_name)
-    }
-
-    fn start_inner(
-        root: &Path,
-        port: u16,
-        env: &[(&str, &str)],
-        remove: &[&str],
-        log_name: &str,
-    ) -> Result<HostProcess, String> {
-        let executable = root
-            .join("target/debug")
-            .join(format!("host{}", std::env::consts::EXE_SUFFIX));
-        if !executable.is_file() {
-            return Err(format!(
-                "{} is missing; run `cargo build -p host` first",
-                executable.display()
-            ));
-        }
-        let directory = root.join("target/measure");
-        fs::create_dir_all(&directory)
-            .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
-        let log = directory.join(format!("{log_name}.log"));
-        let stdout = File::create(&log)
-            .map_err(|error| format!("could not create {}: {error}", log.display()))?;
-        let stderr = stdout
-            .try_clone()
-            .map_err(|error| format!("could not clone {}: {error}", log.display()))?;
-        let mut command = Command::new(&executable);
-        command
-            .current_dir(root)
-            .env("HOTSPIKE_ADDR", format!("127.0.0.1:{port}"))
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(stdout))
-            .stderr(Stdio::from(stderr));
-        for (key, value) in env {
-            command.env(key, value);
-        }
-        for key in remove {
-            command.env_remove(key);
-        }
-        let child = command
-            .spawn()
-            .map_err(|error| format!("could not start {}: {error}", executable.display()))?;
-        Ok(HostProcess { child, log })
-    }
-
-    fn pid(&self) -> u32 {
-        self.child.id()
-    }
-
-    fn alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
-    }
-
-    fn log_tail(&self, lines: usize) -> String {
-        let text = self.log_text();
-        let all: Vec<&str> = text.lines().collect();
-        all[all.len().saturating_sub(lines)..].join("\n")
-    }
-
-    fn log_text(&self) -> String {
-        fs::read_to_string(&self.log).unwrap_or_default()
-    }
-
-    /// Waits for the host to exit on its own and returns its status code.
-    fn wait_exit(&mut self, timeout: Duration) -> Option<i32> {
-        let started = Instant::now();
-        while started.elapsed() < timeout {
-            match self.child.try_wait() {
-                Ok(Some(status)) => return status.code(),
-                Ok(None) => thread::sleep(Duration::from_millis(50)),
-                Err(_) => return None,
-            }
-        }
-        None
-    }
-}
-
-impl Drop for HostProcess {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-struct SourceFile {
-    path: PathBuf,
-    original: String,
-}
-
-impl SourceFile {
-    fn open(path: PathBuf) -> Result<SourceFile, String> {
-        let original = fs::read_to_string(&path)
-            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
-        Ok(SourceFile { path, original })
-    }
-
-    fn read(&self) -> Result<String, String> {
-        fs::read_to_string(&self.path)
-            .map_err(|error| format!("could not read {}: {error}", self.path.display()))
-    }
-
-    fn write(&self, content: &str) -> Result<(), String> {
-        atomic_write(&self.path, content)
-    }
-
-    fn replace(&self, old: &str, new: &str) -> Result<(), String> {
-        let raw = self.read()?;
-        let crlf = raw.contains("\r\n");
-        let current = if crlf { raw.replace("\r\n", "\n") } else { raw };
-        if !current.contains(old) {
-            return Err(format!(
-                "source anchor not found in {}: {old:?}",
-                self.path.display()
-            ));
-        }
-        let updated = current.replacen(old, new, 1);
-        self.write(&with_line_endings(updated, crlf))
-    }
-
-    fn set_const(&self, name: &str, value: &str) -> Result<(), String> {
-        let raw = self.read()?;
-        let crlf = raw.contains("\r\n");
-        let current = if crlf { raw.replace("\r\n", "\n") } else { raw };
-        let marker = format!("const {name}: &str = \"");
-        let mut out = String::with_capacity(current.len());
-        let mut found = false;
-        for line in current.split_inclusive('\n') {
-            if line.trim_start().starts_with(&marker) {
-                let indent = &line[..line.len() - line.trim_start().len()];
-                out.push_str(&format!("{indent}const {name}: &str = \"{value}\";\n"));
-                found = true;
-            } else {
-                out.push_str(line);
-            }
-        }
-        if !found {
-            return Err(format!("const {name} not found in {}", self.path.display()));
-        }
-        self.write(&with_line_endings(out, crlf))
-    }
-}
-
-/// Restores the file's original line-ending style after an edit. Anchors use
-/// `\n`, so a Windows checkout with CRLF is normalized before matching.
-fn with_line_endings(content: String, crlf: bool) -> String {
-    if crlf {
-        content.replace('\n', "\r\n")
-    } else {
-        content
-    }
-}
-
-impl Drop for SourceFile {
-    fn drop(&mut self) {
-        let _ = atomic_write(&self.path, &self.original);
-    }
-}
-
-fn atomic_write(path: &Path, content: &str) -> Result<(), String> {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "source".to_string());
-    let temporary = path.with_file_name(format!(".{name}.measuretmp"));
-    fs::write(&temporary, content)
-        .map_err(|error| format!("could not write {}: {error}", temporary.display()))?;
-    let mut last_error = None;
-    for _ in 0..20 {
-        match fs::rename(&temporary, path) {
-            Ok(()) => return Ok(()),
-            Err(error) => {
-                last_error = Some(error);
-                thread::sleep(Duration::from_millis(25));
-            }
-        }
-    }
-    let _ = fs::remove_file(&temporary);
-    Err(format!(
-        "could not replace {}: {}",
-        path.display(),
-        last_error
-            .map(|error| error.to_string())
-            .unwrap_or_else(|| "unknown error".to_string())
-    ))
-}
-
-// ----- platform measurements ---------------------------------------------
-
-#[cfg(windows)]
-fn rss_bytes(pid: u32) -> Option<u64> {
-    let script = format!("[Console]::Out.Write((Get-Process -Id {pid}).WorkingSet64)");
-    let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &script])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
-}
-
-#[cfg(target_os = "linux")]
-fn rss_bytes(pid: u32) -> Option<u64> {
-    let text = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    let line = text.lines().find(|line| line.starts_with("VmRSS:"))?;
-    let kilobytes: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kilobytes * 1024)
-}
-
-#[cfg(target_os = "macos")]
-fn rss_bytes(pid: u32) -> Option<u64> {
-    let output = Command::new("ps")
-        .args(["-o", "rss=", "-p", &pid.to_string()])
-        .output()
-        .ok()?;
-    let kilobytes: u64 = String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .parse()
-        .ok()?;
-    Some(kilobytes * 1024)
-}
-
-/// The staged filename inside a platform line, after `target/hot`.
-///
-/// Lines from `/proc/maps`, `vmmap`, `lsof` and the Windows module list all
-/// carry the path in a different place; taking the segment after the directory
-/// gives a filename that survives truncation, escaped spaces and a trailing
-/// ` (deleted)` marker. Counting filenames instead of regions is what makes a
-/// leak visible: two generations are two different names.
-fn staged_image_name<'a>(line: &'a str, needle: &str) -> Option<&'a str> {
-    let index = line.find(needle)?;
-    let rest = line[index + needle.len()..].trim_start_matches(|ch| ch == '/' || ch == '\\');
-    let end = rest
-        .find(|ch: char| ch.is_whitespace())
-        .unwrap_or(rest.len());
-    let name = &rest[..end];
-    if name.is_empty() {
-        None
-    } else {
-        Some(name)
-    }
-}
-
-fn images_from_lines<'a>(lines: impl IntoIterator<Item = &'a str>, needle: &str) -> Vec<String> {
-    let mut images = BTreeSet::new();
-    for line in lines {
-        if let Some(name) = staged_image_name(line, needle) {
-            images.insert(name.to_string());
-        }
-    }
-    images.into_iter().collect()
-}
-
-#[cfg(windows)]
-fn mapped_staged(root: &Path, pid: u32) -> Option<Vec<String>> {
-    // The module list is the Windows equivalent of /proc/<pid>/maps: a
-    // generation that FreeLibrary really unloaded is gone from it.
-    // PowerShell compares against the native (backslash) path; parsing uses
-    // the normalized one. Mixing them silently matches nothing.
-    let native = root
-        .join("target")
-        .join("hot")
-        .to_string_lossy()
-        .into_owned();
-    let needle = native.replace('\\', "/");
-    let script = format!(
-        "$p = Get-Process -Id {pid}; $p.Modules | Where-Object {{ $_.FileName -like '*{native}*' }} | ForEach-Object {{ $_.FileName }}"
-    );
-    let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &script])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout).replace('\\', "/");
-    Some(images_from_lines(text.lines(), &needle))
-}
-
-#[cfg(target_os = "linux")]
-fn mapped_staged(root: &Path, pid: u32) -> Option<Vec<String>> {
-    let needle = root.join("target/hot").to_string_lossy().replace('\\', "/");
-    let maps = fs::read_to_string(format!("/proc/{pid}/maps")).ok()?;
-    // One loaded .so has several VMAs (r--p, r-xp, r--p, rw-p), and the
-    // pathname is followed by ` (deleted)` once its staged file is gone.
-    // Counting the filename dedupes the regions and keeps the leak visible.
-    Some(images_from_lines(maps.lines(), &needle))
-}
-
-#[cfg(target_os = "macos")]
-fn mapped_staged(root: &Path, pid: u32) -> Option<Vec<String>> {
-    let needle = root.join("target/hot").to_string_lossy().into_owned();
-    let mut names = BTreeSet::new();
-    // `vmmap` still names an image whose staged file was unlinked, which
-    // `lsof` may not; `lsof` covers what vmmap omits. Use both, by filename.
-    if let Ok(output) = Command::new("vmmap").arg(pid.to_string()).output() {
-        if output.status.success() {
-            let text = String::from_utf8_lossy(&output.stdout);
-            for name in images_from_lines(text.lines(), &needle) {
-                names.insert(name);
-            }
-        }
-    }
-    if let Ok(output) = Command::new("lsof")
-        .args(["-p", &pid.to_string(), "-Fn"])
-        .output()
-    {
-        if output.status.success() {
-            let text = String::from_utf8_lossy(&output.stdout);
-            for line in text.lines().filter(|line| line.starts_with('n')) {
-                let path = line.trim_start_matches('n');
-                for name in images_from_lines(std::iter::once(path), &needle) {
-                    names.insert(name);
-                }
-            }
-        }
-    }
-    if names.is_empty() {
-        None
-    } else {
-        Some(names.into_iter().collect())
-    }
-}
-
-struct Staged {
-    names: Vec<String>,
-    bytes: u64,
-}
-
-fn staged(root: &Path) -> Staged {
-    let mut names = Vec::new();
-    let mut bytes = 0;
-    if let Ok(entries) = fs::read_dir(root.join("target/hot")) {
-        for entry in entries.flatten() {
-            if let Ok(metadata) = entry.metadata() {
-                if metadata.is_file() {
-                    names.push(entry.file_name().to_string_lossy().into_owned());
-                    bytes += metadata.len();
-                }
-            }
-        }
-    }
-    Staged { names, bytes }
-}
-
-fn clean_staging(root: &Path) -> Result<(), String> {
-    let directory = root.join("target/hot");
-    let Ok(entries) = fs::read_dir(&directory) else {
-        return Ok(());
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !entry
-            .metadata()
-            .map(|metadata| metadata.is_file())
-            .unwrap_or(false)
-        {
-            continue;
-        }
-        fs::remove_file(&path).map_err(|error| {
-            format!(
-                "cannot clear {} ({error}); another hotspike host is still running. Stop it before measuring.",
-                path.display()
-            )
-        })?;
-    }
-    Ok(())
-}
 
 // ----- helpers ------------------------------------------------------------
 

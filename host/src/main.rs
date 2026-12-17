@@ -54,8 +54,16 @@ const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
 const DRAIN_WARN: Duration = Duration::from_secs(10);
 const DRAIN_KILL: Duration = Duration::from_secs(120);
 /// Exit status 75 (EX_TEMPFAIL) means "restart me": the supervisor treats it
-/// like any other unexpected exit, and the log names the pinned generation.
-const DRAIN_EXIT: i32 = 75;
+/// like any other unexpected exit when a pinned generation hits the drain bound
+/// or this host reaches its worker-generation limit (HOTSPIKE_MAX_GENERATIONS).
+const RESTART_EXIT: i32 = 75;
+/// On platforms where glibc/dyld retain worker images, bound one host process
+/// to 100 loaded worker libraries by default. Windows unloads, so no cap is
+/// needed there unless the operator sets one.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const DEFAULT_MAX_GENERATIONS: u64 = 100;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+const DEFAULT_MAX_GENERATIONS: u64 = 0;
 
 /// Policy read once at startup, so every journal entry and status response
 /// reports the same values the running loop uses.
@@ -66,6 +74,8 @@ struct Settings {
     health_timeout: Duration,
     drain_warn: Duration,
     drain_kill: Duration,
+    /// Maximum worker libraries this host process loads; 0 means unlimited.
+    max_generations: u64,
     startup_hold: Duration,
     allow_destructive_migrations: bool,
 }
@@ -90,6 +100,7 @@ impl Settings {
             health_timeout,
             drain_warn: env_ms("HOTSPIKE_DRAIN_WARN_MS", DRAIN_WARN),
             drain_kill: env_ms("HOTSPIKE_DRAIN_KILL_MS", DRAIN_KILL),
+            max_generations: env_limit("HOTSPIKE_MAX_GENERATIONS", DEFAULT_MAX_GENERATIONS)?,
             startup_hold: env_ms("HOTSPIKE_STARTUP_HOLD_MS", Duration::ZERO),
             allow_destructive_migrations: std::env::var("HOTSPIKE_ALLOW_DESTRUCTIVE_MIGRATIONS")
                 .as_deref()
@@ -104,6 +115,24 @@ fn env_ms(name: &str, default: Duration) -> Duration {
         .and_then(|value| value.trim().parse::<u64>().ok())
         .map(Duration::from_millis)
         .unwrap_or(default)
+}
+
+/// Reads a non-negative generation limit. An empty or unset value means the
+/// default; a malformed value fails startup instead of silently leaving a
+/// supposedly bounded host unlimited.
+fn env_limit(name: &str, default: u64) -> Result<u64, String> {
+    match std::env::var(name) {
+        Ok(value) if value.trim().is_empty() => Ok(default),
+        Ok(value) => value
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| format!("{name} must be a non-negative integer, got {value:?}")),
+        Err(_) => Ok(default),
+    }
+}
+
+fn generation_limit_reached(loaded: u64, limit: u64) -> bool {
+    limit > 0 && loaded >= limit
 }
 
 /// Deletes the staged DLL after the library field has been dropped. Field
@@ -307,6 +336,9 @@ struct Hot {
     package: String,
     journal: Mutex<Journal>,
     live_generations: Arc<AtomicU64>,
+    /// Worker libraries loaded by this process, including quarantined and
+    /// canary candidates. Initialized to 1 after `Hot::load` loads startup.
+    loaded_generations: AtomicU64,
     framework_stamp: u64,
     settings: Settings,
     built_source: SourceTree,
@@ -412,6 +444,7 @@ impl Hot {
                 &settings,
             )),
             live_generations,
+            loaded_generations: AtomicU64::new(1),
             framework_stamp,
             settings,
             built_source,
@@ -691,6 +724,16 @@ impl Hot {
     }
 
     async fn reload(&self, source_stamp: u64) -> Result<(), String> {
+        if generation_limit_reached(
+            self.loaded_generations.load(Ordering::Relaxed),
+            self.settings.max_generations,
+        ) {
+            eprintln!(
+                "worker generation limit {} reached; restarting the host (HOTSPIKE_MAX_GENERATIONS=0 disables this bound)",
+                self.settings.max_generations
+            );
+            std::process::exit(RESTART_EXIT);
+        }
         self.begin_reload();
         let reload_started = std::time::Instant::now();
         if framework_stamp(&self.workspace) != self.framework_stamp {
@@ -757,6 +800,11 @@ impl Hot {
         let stage_elapsed = stage_started.elapsed();
 
         self.set_phase("loading");
+        // Count before the call: a failed load can still have mapped an image
+        // (an ABI refusal loads before it checks), and a quarantined or canary
+        // worker stays retained on Linux/macOS. Over-counting a file that
+        // failed to open is safe for a memory bound.
+        self.loaded_generations.fetch_add(1, Ordering::Relaxed);
         let load_started = std::time::Instant::now();
         let generation = match load_generation(
             &path,
@@ -1645,7 +1693,7 @@ fn spawn_drain_watch(hot: Arc<Hot>) {
                 eprintln!(
                     "worker generations still pinned after {elapsed} ms ({pinned} pinned); restarting the host (HOTSPIKE_DRAIN_KILL_MS=0 disables this bound)"
                 );
-                std::process::exit(DRAIN_EXIT);
+                std::process::exit(RESTART_EXIT);
             }
             if !warn.is_zero() && elapsed >= duration_ms(warn) {
                 hot.note_drain_warning(elapsed);
@@ -1710,6 +1758,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // rust-lld when the caller has not, so `cargo run -p host` is as fast as a
     // measured run. An explicit linker variable still wins.
     let settings = Settings::from_env(linker::choose_worker_linker())?;
+    if settings.max_generations > 0 {
+        println!(
+            "worker generation limit {} (restart at limit)",
+            settings.max_generations
+        );
+    }
     // Capture the source **before** the build: this is the content the DLL is
     // built from, and the watcher's baseline. An edit during the build then
     // differs from it and is rebuilt by the startup catch-up, instead of being
@@ -1815,8 +1869,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ensure_loopback, failure_is_stale, host_owned_frame, host_owned_headers,
-        is_loopback_authority, is_loopback_origin, platform_dylib_name, InFlightFile, StatusView,
+        ensure_loopback, failure_is_stale, generation_limit_reached, host_owned_frame,
+        host_owned_headers, is_loopback_authority, is_loopback_origin, platform_dylib_name,
+        InFlightFile, StatusView,
     };
 
     #[test]
@@ -2021,6 +2076,16 @@ mod tests {
         }
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "0");
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn generation_limit_counts_loaded_images_only_when_enabled() {
+        assert!(!generation_limit_reached(0, 0));
+        assert!(!generation_limit_reached(100, 0));
+        assert!(!generation_limit_reached(0, 2));
+        assert!(!generation_limit_reached(1, 2));
+        assert!(generation_limit_reached(2, 2));
+        assert!(generation_limit_reached(3, 2));
     }
 
     #[test]

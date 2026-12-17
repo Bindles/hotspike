@@ -45,8 +45,8 @@ that can be built without one.
 | 6 | **Migration safety ledger and destructive-change fence** | 5 | M | medium | **Implemented + automated** |
 | 7 | **Build supersession and one-slot queue** | 4 | M | medium | **Implemented** |
 | 8 | **Health-gated swap and bad-generation quarantine** | 4 | M | medium | **Implemented** |
-| 9 | **Crash/framework-change supervisor** | 4 | S | medium | **Restart + unexpected exit exercised; no listener handoff** |
-| 10 | **Cross-platform CI and unload gate** | 4 | S/M | low | **CI green on Linux/macOS/Windows; Linux/macOS use TLS unload policy** |
+| 9 | **Crash/framework-change supervisor** | 4 | S | medium | **Restart + unexpected exit exercised on Windows; Unix supervisor at generation limit; no listener handoff** |
+| 10 | **Cross-platform CI and unload gate** | 4 | S/M | low | **CI green on Linux/macOS/Windows; Linux/macOS stay mapped, bounded restart implemented** |
 | 11 | **Status dashboard / `hotspike status` CLI** | 3 | S/M | low | **Implemented + automated** |
 | 12 | **Route allowlist / breaking-route preflight** | 3 | M | medium | Deferred — needs stable route identity |
 | 13 | **Worker-facing reload API and drain barrier** | 3 | M | medium | Deferred — ABI surface, no measured need |
@@ -71,12 +71,20 @@ maintenance, in this order:
 1. **Bound the Linux/macOS unload leak.** Windows proves unload. On Linux and
    macOS, glibc and dyld retain old worker images while long-lived runtime
    threads hold TLS destructors from them; Iron's view engine registers
-   `thread_local!` values with `Drop`. CI records this with
-   `--allow-unload-leak`; moving that view state off TLS or adding a measured
-   bounded-generation restart is needed before `iron dev` on those systems.
-2. **Split `measure/src/main.rs` into named scenarios.** The math and report
-   code are already extracted; `run()` still owns every scenario inline. This
-   is a maintenance change, not a reliability gate.
+   `thread_local!` values with `Drop`. The bounded-generation restart is now
+   implemented: `HOTSPIKE_MAX_GENERATIONS` defaults to 100 on Linux/macOS
+   (0 disables; Windows defaults to 0), counts startup, canary, quarantined
+   and failed load attempts, and exits 75 before loading past the cap. `scripts/host-supervisor.sh`
+   provides the Unix restart loop and is exercised at the cap by the harness;
+   the PowerShell supervisor already handles exit 75 on Windows. Old images
+   still stay mapped within one process lifetime, so unload is not proven;
+   moving Iron's view state off TLS is still needed for that proof and flat
+   memory beyond the cap.
+2. **Split `measure/src/main.rs` into named scenarios.** The HTTP client and
+   response parser, page/status parsing, host process/source guards and platform
+   probes are now in `http.rs`, `parse.rs`, `process.rs` and `probe.rs`;
+   `run()` still owns every scenario inline. This is a maintenance change, not
+   a reliability gate.
 
 Do these only when they are the next measured bottleneck; none blocks use of
 the current tree on Windows.
@@ -207,10 +215,16 @@ exit with 250 ms → 5 s bounded backoff. It resets the backoff after a run of a
 least 10 s, treats Ctrl+C as intentional, and has a `-Once` smoke-test mode.
 It never elevates and never kills by name.
 
+`scripts/host-supervisor.sh` is the Unix counterpart: it starts
+`target/debug/host`, restarts after an unexpected exit or exit 75 with the same
+250 ms → 5 s bounded backoff and resets the backoff after a 10 s run. The CI
+harness runs it with `HOTSPIKE_MAX_GENERATIONS=2`, requires the host to exit
+75 at the cap, and requires the restarted process to serve the new page.
+
 This is **not** hot reload. It covers the failures the in-process loader cannot:
 a foreign worker panic that aborts the process, a framework/host/lock change
-that requires a fresh process, and the generation drain bound (exit code 75 is
-logged as a restart request). The restart loop is now exercised by the harness
+that requires a fresh process, and the generation drain bound or generation
+cap (exit code 75 is logged as a restart request). The restart loop is now exercised by the harness
 on every Windows run: it starts the supervisor, reads the host PID from
 `/__hot/status.json`, kills that process and requires a new PID serving the
 same port, then pins a request past the drain bound and requires the exit-75
@@ -500,7 +514,7 @@ build profile shows `cargo` is the dominant remaining cost after item 7.
 From `hotspike/`:
 
 ```bash
-cargo test -p host                     # 24 tests: 19 host + 5 CLI
+cargo test -p host                     # 25 tests: 20 host + 5 CLI
 cargo test -p shared                   # 5 tests
 cargo test -p measure                  # 6 tests: 3 gate + 3 harness
 cargo build --workspace                # also builds the CLI used by the harness
@@ -516,12 +530,15 @@ HOTSPIKE_HEALTH_PATH=/__missing ./target/debug/host.exe # next edit is quarantin
 # Git Bash rewrites a lone leading slash into a Windows path; use //__missing there.
 ```
 
-The harness has 172 checks at the default 20 reloads on Windows (492 at 100)
+The harness has 174 checks at the default 20 reloads on Windows (the earlier
+soaks ran 172/492 checks before the two generation-limit checks were added)
 and checks the native mode (or polling
 off Windows), a content-identical save, the 20-edit burst, the health probe on
 every reload, the quarantine host, the polling fallback, an edit inside a 1.5 s
 post-build hold, the drain bound (an 8 s request pinned past 1.5 s must exit
-75), three readers and one writer across five live swaps, a real supervisor
+75), the generation limit (a host with limit 2 must serve the first reload,
+then exit 75 instead of loading a third image; the Unix supervisor must
+restart at that limit), three readers and one writer across five live swaps, a real supervisor
 kill/restart whose new PID must serve the page and its row, and an unexpected
 self-exit (code 1) that the supervisor must log and restart. The supervisor is
 then driven into the drain bound again: it must log exit 75, take its
@@ -553,6 +570,14 @@ From `hotspike/scripts/`:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\host-supervisor.ps1
 ```
+
+```bash
+bash ./host-supervisor.sh
+```
+
+Run either supervisor with `HOTSPIKE_MAX_GENERATIONS=2` to exercise the bounded
+restart in a couple of edits on a desktop checkout; the harness does this for
+the Unix script on every CI run.
 
 The default measurement writes the text report; the status checks are part of
 the same run and fail the run if the journal contract regresses.

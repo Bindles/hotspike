@@ -8,7 +8,8 @@ users, and not a production runtime.** The framework changes are additive and
 default-on; the reload path buys a roughly 3.9–4.3× faster edit-to-serve loop
 while preserving sessions and database state. The costs are real: runtime
 checks now run on Linux, macOS and Windows through CI, but unload is proven
-only on Windows (Linux/macOS retain old worker images under the TLS policy), an
+only on Windows (Linux/macOS retain old worker images under the TLS policy,
+now bounded by a default 100-generation cap with supervised restart), an
 unsafe dylib boundary, compiler/ABI coupling, and a large host. None of those
 costs changes iron's default behavior, and the framework's tests pass in the
 default build (full suite) and the driver-free lib build.
@@ -58,9 +59,11 @@ now closed rather than merely documented.
 
 The clean evidence remains `archive/measure-runs-2026-12-07/measure-run-2026-12-07-features-r6.txt`
 (20 reloads, 175 checks at the time), plus the earlier clean 100-reload soaks
-with p99 1.09–1.11 s. The current enforced gates pass too: 172/172 at 20
-reloads and 492/492 at 100, the latter at p50 1.15 s with p99 1.06×, 7,202 swap
-requests and zero failures (`measure-run-2026-12-07-final-100.txt`). A separate loaded stress run still held p99 to
+with p99 1.09–1.11 s. The last enforced reports passed 172/172 at 20 reloads
+and 492/492 at 100, the latter at p50 1.15 s with p99 1.06×, 7,202 swap
+requests and zero failures (`measure-run-2026-12-07-final-100.txt`). The
+harness now has 174 checks at 20 reloads; the new Windows 20-reload run passed
+174/174 with the two generation-limit checks and zero failures. A separate loaded stress run still held p99 to
 1.73× the median with 20,116 requests at zero failures.
 
 On 2026-12-17, GitHub Actions run `50007361729` (commit `764f0f2`) passed on
@@ -104,6 +107,18 @@ under failure:
   refused at promotion (503, candidate kept, reason recorded).
 - **Supervisor log wait.** The unexpected-exit check waits for the supervisor's
   log line rather than racing its write.
+- **Bounded generations on unload-leak platforms.** `HOTSPIKE_MAX_GENERATIONS`
+  defaults to 100 on Linux/macOS and 0 on Windows. Every loaded image counts:
+  startup, canary, quarantined candidates and conservatively each failed load
+  attempt. At the cap the next reload exits
+  75 before loading another image, and the supervisor restarts the host with
+  the latest source as generation 1. The harness proves the host exit on all
+  platforms and the Unix supervisor restart at the limit. This bounds memory
+  without claiming unload: old images still stay mapped inside a host lifetime.
+- **Smaller harness modules.** The HTTP client/parser, page/status parsing,
+  host process/source guards and platform probes moved out of
+  `measure/src/main.rs` into `http.rs`, `parse.rs`, `process.rs` and
+  `probe.rs`; `run()` still owns the scenario sequence.
 
 ### Clean and loaded runs are separate rows
 

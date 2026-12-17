@@ -111,15 +111,18 @@ the whole run and reports it,
 so a run cannot silently measure a different build configuration: rust-lld on
 Windows-GNU when the toolchain ships it, otherwise the system default.
 
-The current harness has **172 checks at the default 20 reloads on Windows**
-(492 at 100 reloads). The 5-reload CI profile runs **108 checks on Windows and
-101 on Linux and macOS**, because the supervisor, native-path, injected-overflow,
-hand-started-linker and crash scenarios are `#[cfg(windows)]`. CI executes that
-short harness on Ubuntu, macOS and Windows; Linux and macOS use polling and
-the `--allow-unload-leak` TLS policy (see `PORTABILITY.md`). It covers
-the historical 132 plus native/polling watch mode, content-hash skipping, a
-20-edit burst, the health gate, a quarantine host, the overflow path, a
-startup-edit scenario, the drain bound, four concurrent readers and one writer
+The current harness has **174 checks at the default 20 reloads on Windows**
+(the earlier 20/100-reload soaks ran 172 and 492 checks before the two
+generation-limit checks were added). The 5-reload CI profile runs **110 checks
+on Windows and 104 on Linux and macOS**: the Windows-only scenarios are
+`#[cfg(windows)]`, and the Unix supervisor bounded-restart check is
+`#[cfg(unix)]`. CI executes that short harness on Ubuntu, macOS and Windows;
+Linux and macOS use polling and the `--allow-unload-leak` TLS policy (see
+`PORTABILITY.md`). It covers the historical 132 plus native/polling watch mode,
+content-hash skipping, a 20-edit burst, the health gate, a quarantine host, the
+overflow path, a startup-edit scenario, the drain bound, the generation limit
+(exit 75 before another image loads, plus the Unix supervisor restart at the
+limit), four concurrent readers and one writer
 across five live swaps, a real supervisor kill/restart plus drain-bound restart,
 an unexpected self-exit restart, a hand-started host that must select rust-lld
 itself and prove it reached the cargo command, a two-client canary
@@ -296,6 +299,17 @@ and `HOTSPIKE_DRAIN_KILL_MS` (0 disables) tune the bounds;
 `HOTSPIKE_STARTUP_HOLD_MS` opens a post-build window for the startup test
 (default 0).
 
+`HOTSPIKE_MAX_GENERATIONS` caps how many worker libraries one host process may
+load (0 disables). The default is 100 on Linux and macOS, where old images
+stay mapped, and 0 on Windows. When the cap is reached, the next reload exits
+75 before loading another worker; the supervisor restarts the host, which
+loads the latest source as generation 1. Startup counts as one image;
+quarantined and canary candidates count because they were loaded too, and
+failed load attempts count conservatively because they may map an image before
+refusal. The
+harness starts a host with a limit of 2, requires the first reload to serve,
+and requires the next edit to exit 75 with a `worker generation limit 2` line.
+
 A generation pinned by a long-lived body is reported after 10 s
 (`drain_warnings`, `pinned_since_unix_ms`) and, if it is still pinned at 120 s,
 the host exits with status 75 and a log line instead of leaking the image; the
@@ -305,7 +319,10 @@ warning: an 8 s request pins the old generation and the host exits 75 with a
 restarts after an unexpected exit with 250 ms → 5 s backoff; the harness kills
 the supervised host and requires a new PID serving the same port and the page
 with its row, then pins a request past the drain bound and requires the exit-75
-branch to restart with the new page. A third scenario makes the host exit by
+branch to restart with the new page. `scripts/host-supervisor.sh` provides the
+same restart loop and 250 ms → 5 s backoff on Unix; the harness runs it with
+`HOTSPIKE_MAX_GENERATIONS=2` and requires exit 75 to restart the host and serve
+the newly edited page. A third scenario makes the host exit by
 itself with code 1 through a one-shot test hook
 (`HOTSPIKE_TEST_CRASH_AFTER_MS` plus `HOTSPIKE_TEST_CRASH_MARKER`); the marker
 makes the restarted host stay up, and the harness requires a new PID serving and
@@ -447,8 +464,11 @@ that inflated builds).
    other threads leak. Linux (glibc) and macOS (dyld) keep a library mapped
    while live runtime threads hold TLS destructors from it; Iron's view engine
    registers `thread_local!` values with `Drop`, so old worker images stay
-   loaded there. A bounded-generation mode or moving that view state off TLS is
-   the fallback; `PORTABILITY.md` records the measured CI policy.
+   loaded there. `HOTSPIKE_MAX_GENERATIONS` bounds one process to 100 loaded
+   worker libraries on Linux/macOS by default and exits 75 at the cap so the
+   supervisor restarts the host; old images still stay mapped within that
+   lifetime, so moving that view state off TLS is still the only way to prove
+   unload. `PORTABILITY.md` records the measured CI policy.
 7. **Host-level changes restart.** `Cargo.toml`, `Cargo.lock`, `host/src`, the
    shared layout and iron changes are supervisor work.
 8. **Driver features are build-time.** The spike disables SQLite/Postgres/MySQL
@@ -471,12 +491,15 @@ that inflated builds).
   runtime threads hold TLS destructors, and Iron's view engine uses
   `thread_local!` values with `Drop`. Linux CI ended with 14 mapped worker
   images and RSS 7.2 -> 14.0 MiB over five reloads (about +1.0 MiB per reload);
-  macOS ended with 17 images and RSS 5.1 -> 11.5 MiB. A
-  bounded-generation restart or moving view state off TLS is still needed
-  before claiming unload or long-run memory stability on those systems. Windows
-  still proves unload. See `PORTABILITY.md`.
-- The supervisor's unexpected-exit path is exercised only on Windows (the script
-  is PowerShell). The CLI's `--watch` loop is unit-tested and its one-shot forms
+  macOS ended with 17 images and RSS 5.1 -> 11.5 MiB. The host now bounds
+  this lifetime by default with `HOTSPIKE_MAX_GENERATIONS=100` (the next reload
+  exits 75 for the supervisor to restart) and both supervisors restart at the
+  limit; old images still stay mapped within one host lifetime, so unload
+  remains unproven and moving Iron's view state off TLS is still needed for
+  flat long-run memory. Windows still proves unload. See `PORTABILITY.md`.
+- The Unix supervisor is exercised by the harness at the generation limit;
+  the Windows PowerShell supervisor also covers killed and unexpected-exit
+  restarts. The CLI's `--watch` loop is unit-tested and its one-shot forms
   run in the harness; the loop itself is not scripted.
 - Render-heavy controllers (worker TLS) and the release profile.
 - Worker panics outside the worker-side catch aborts (a supervisor restart is
@@ -495,7 +518,9 @@ that inflated builds).
 1. **Extract** the loader, `GenerationBody` and watcher into an `iron-hot` crate;
    add `iron dev` with a supervisor that restarts on framework changes/aborts;
    generate the host/worker split for an app. Shrink `host/src/main.rs` to
-   composition.
+   composition. The harness helpers are already split out of
+   `measure/src/main.rs` into `http`, `parse`, `process` and `probe` modules;
+   `run()` still owns the scenario sequence.
 2. **Boundary contract:** generate worker-side catch wrappers for every action,
    filter, stream poll, `draw_routes` and migration; keep the ABI/manifest
    fingerprint; test deliberate feature/manifest/ABI mismatches. Wrap
@@ -514,8 +539,9 @@ that inflated builds).
    5-reload Linux/macOS runtime check (not a 20/100-reload soak), and a worker
    that actually uses a SQL driver will be larger.
 4. **Migrate a real app:** after the Linux/macOS unload limit in
-   `PORTABILITY.md` is handled (move Iron's view state off TLS or add a
-   measured bounded-generation restart), convert the blog example, run its
+   `PORTABILITY.md` is handled (the bounded-generation restart is now
+   implemented; moving Iron's view state off TLS remains open for unload
+   proof and flat long-run memory), convert the blog example, run its
    controller tests, exercise a new and a failed migration, sessions, views and
    the DB adapter (memory/file/SQLite), then add CI coverage and the
    release-static path.
