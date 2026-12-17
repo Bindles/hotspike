@@ -319,15 +319,20 @@ struct Hot {
     /// `/__hot/__test/worker-in-flight` so a test can wait until a long-running
     /// handler has actually started without depending on request log timing.
     worker_in_flight: AtomicU64,
+    /// Test-only file mirror of `worker_in_flight` (`HOTSPIKE_TEST_IN_FLIGHT_FILE`).
+    /// A blocking worker handler can occupy every free Tokio worker; an HTTP
+    /// test hook would then stall even though the handler has already started.
+    test_in_flight_file: Option<PathBuf>,
 }
 
 /// Decrements the worker request count on every exit path, including a dropped
 /// request future.
-struct InFlightGuard<'a>(&'a AtomicU64);
+struct InFlightGuard<'a>(&'a Hot);
 
 impl Drop for InFlightGuard<'_> {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
+        let remaining = self.0.worker_in_flight.fetch_sub(1, Ordering::Relaxed) - 1;
+        self.0.publish_in_flight(remaining);
     }
 }
 
@@ -361,6 +366,11 @@ impl Hot {
         let route_count = generation.route_count;
         let route_fingerprint = generation.route_fingerprint;
         let migrations_applied = generation.migrations_applied;
+        let test_in_flight_file =
+            std::env::var_os("HOTSPIKE_TEST_IN_FLIGHT_FILE").map(PathBuf::from);
+        if let Some(path) = &test_in_flight_file {
+            let _ = std::fs::write(path, "0");
+        }
         Ok(Self {
             generation: ArcSwap::from_pointee(generation),
             canary: ArcSwapOption::empty(),
@@ -384,7 +394,14 @@ impl Hot {
             drain: Mutex::new(DrainState::default()),
             test_health_fail: AtomicBool::new(false),
             worker_in_flight: AtomicU64::new(0),
+            test_in_flight_file,
         })
+    }
+
+    fn publish_in_flight(&self, count: u64) {
+        if let Some(path) = &self.test_in_flight_file {
+            let _ = std::fs::write(path, count.to_string());
+        }
     }
 
     fn source_root(&self) -> PathBuf {
@@ -838,8 +855,9 @@ impl Hot {
             self.generation.load_full()
         };
         let mut router = generation.router.clone();
-        self.worker_in_flight.fetch_add(1, Ordering::Relaxed);
-        let _in_flight = InFlightGuard(&self.worker_in_flight);
+        let in_flight = self.worker_in_flight.fetch_add(1, Ordering::Relaxed) + 1;
+        let _in_flight = InFlightGuard(self);
+        self.publish_in_flight(in_flight);
 
         // This catches a host-side panic in iron's own code. A panic in the
         // worker is a foreign exception to this runtime and cannot be caught

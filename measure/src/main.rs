@@ -46,6 +46,7 @@ use shared::status::Status as JsonStatus;
 const HOST_READY_TIMEOUT: Duration = Duration::from_secs(240);
 const RELOAD_TIMEOUT: Duration = Duration::from_secs(180);
 const QUIET: Duration = Duration::from_millis(400);
+const SETTLE: Duration = Duration::from_millis(800);
 const WORKER_SRC: &str = "handlers/src/lib.rs";
 const VIEW_PATH: &str = "views/hello/index.html.erb";
 const MANIFEST: &str = "handlers/Cargo.toml";
@@ -634,7 +635,10 @@ fn run() -> Result<(), String> {
         }
         wait_generation(&client, before.generation + 1, RELOAD_TIMEOUT)?;
         let page = wait_page_version(&client, last, Duration::from_secs(60))?;
-        let after = client.status_json()?;
+        // A native watcher can deliver a trailing event after the page already
+        // shows the last edit; let that bounded follow-up build finish before
+        // recording the generation later checks compare against.
+        let after = wait_settled(&client, Duration::from_secs(60))?;
         report.check(
             "a 20-edit burst serves the last edit",
             page.version == last,
@@ -1780,6 +1784,9 @@ fn run() -> Result<(), String> {
     {
         clean_staging(&root)?;
         let port = free_port()?;
+        let in_flight = root.join("target/measure/in-flight-drain.txt");
+        let _ = fs::remove_file(&in_flight);
+        let in_flight_env = in_flight.to_string_lossy().into_owned();
         let mut drain = HostProcess::start_with(
             &root,
             port,
@@ -1788,6 +1795,7 @@ fn run() -> Result<(), String> {
                 ("HOTSPIKE_DRAIN_WARN_MS", "300"),
                 ("HOTSPIKE_DRAIN_KILL_MS", "1500"),
                 ("HOTSPIKE_TEST_HOOKS", "1"),
+                ("HOTSPIKE_TEST_IN_FLIGHT_FILE", in_flight_env.as_str()),
             ],
             "host-drain",
         )?;
@@ -1800,7 +1808,7 @@ fn run() -> Result<(), String> {
         // pins the generation that is being replaced. Iron writes a request's
         // log lines only at completion, so the old "Started GET" wait would
         // outlast the 8 s handler and never see a pinned generation.
-        if !wait_worker_in_flight(&drain_client, Duration::from_secs(10)) {
+        if !wait_worker_in_flight(&in_flight, Duration::from_secs(10)) {
             return Err(
                 "the /slow request did not reach the host before the drain edit".to_string(),
             );
@@ -2055,6 +2063,8 @@ fn run() -> Result<(), String> {
         clean_staging(&root)?;
         let port = free_port()?;
         let log_path = root.join("target/measure/supervisor.log");
+        let in_flight = root.join("target/measure/in-flight-supervisor.txt");
+        let _ = fs::remove_file(&in_flight);
         // The script's own lines append to this cumulative log. Remember how
         // many lines already exist so the drain assertion only looks at lines
         // this run produced, instead of a fixed-size tail.
@@ -2072,6 +2082,7 @@ fn run() -> Result<(), String> {
             .env("HOTSPIKE_DRAIN_WARN_MS", "300")
             .env("HOTSPIKE_DRAIN_KILL_MS", "1500")
             .env("HOTSPIKE_TEST_HOOKS", "1")
+            .env("HOTSPIKE_TEST_IN_FLIGHT_FILE", &in_flight)
             .stdin(Stdio::null())
             .stdout(Stdio::from(log.try_clone().map_err(|error| {
                 format!("could not clone the supervisor log: {error}")
@@ -2151,7 +2162,7 @@ fn run() -> Result<(), String> {
             let slow_client = supervised.clone();
             let slow =
                 thread::spawn(move || slow_client.get_with("/slow", Duration::from_secs(30)));
-            if !wait_worker_in_flight(&supervised, Duration::from_secs(10)) {
+            if !wait_worker_in_flight(&in_flight, Duration::from_secs(10)) {
                 return Err(
                     "the supervisor's /slow request did not reach the host before the drain edit"
                         .to_string(),
@@ -2645,18 +2656,62 @@ fn wait_ready(client: &Client, timeout: Duration) -> Result<(), String> {
 
 /// Waits until a worker handler is actually running. Request logs are written
 /// once per request at completion, so a log line cannot prove that `/slow` has
-/// started. The host exposes this count only when `HOTSPIKE_TEST_HOOKS=1`.
-fn wait_worker_in_flight(client: &Client, timeout: Duration) -> bool {
+/// started. The host mirrors the in-flight count to a file so the probe cannot
+/// stall behind the same blocking handler when the runtime has few workers.
+fn wait_worker_in_flight(in_flight_file: &Path, timeout: Duration) -> bool {
     let started = Instant::now();
     while started.elapsed() < timeout {
-        if let Ok(response) = client.get("/__hot/__test/worker-in-flight") {
-            if response.body.trim().parse::<u64>().unwrap_or(0) >= 1 {
+        if let Ok(text) = fs::read_to_string(in_flight_file) {
+            if text.trim().parse::<u64>().unwrap_or(0) >= 1 {
                 return true;
             }
         }
         thread::sleep(Duration::from_millis(10));
     }
     false
+}
+
+/// Waits until the host is serving with no reload in flight and the generation
+/// has stayed unchanged for one settle window. Native watchers can report a
+/// trailing event from a burst after the last edit is already served.
+fn wait_settled(client: &Client, timeout: Duration) -> Result<JsonStatus, String> {
+    let started = Instant::now();
+    let mut last_generation = None;
+    let mut stable_since = Instant::now();
+    loop {
+        if let Ok(status) = client.status_json() {
+            if status.state == "serving" {
+                if last_generation == Some(status.generation) {
+                    if stable_since.elapsed() >= SETTLE {
+                        return Ok(status);
+                    }
+                } else {
+                    last_generation = Some(status.generation);
+                    stable_since = Instant::now();
+                }
+            } else {
+                last_generation = None;
+            }
+        } else {
+            last_generation = None;
+        }
+        if started.elapsed() > timeout {
+            let last = client
+                .status_json()
+                .map(|status| {
+                    format!(
+                        "generation {}, state {}, live {}",
+                        status.generation, status.state, status.live_generations
+                    )
+                })
+                .unwrap_or_else(|error| error);
+            return Err(format!(
+                "generation did not settle within {}: {last}",
+                fmt_s(timeout)
+            ));
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
 }
 
 fn wait_generation(client: &Client, want: u64, timeout: Duration) -> Result<Duration, String> {
