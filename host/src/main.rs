@@ -1993,6 +1993,37 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_in_flight_publishes_end_at_the_live_count() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::sync::Arc;
+
+        let path = std::env::temp_dir().join(format!(
+            "hotspike-in-flight-concurrent-{}.txt",
+            std::process::id()
+        ));
+        let file = Arc::new(InFlightFile::new(path.clone()));
+        let live = Arc::new(AtomicU64::new(0));
+        let mut workers = Vec::new();
+        for _ in 0..4 {
+            let file = Arc::clone(&file);
+            let live = Arc::clone(&live);
+            workers.push(std::thread::spawn(move || {
+                for _ in 0..20 {
+                    live.fetch_add(1, Ordering::Relaxed);
+                    file.publish(|| live.load(Ordering::Relaxed));
+                    live.fetch_sub(1, Ordering::Relaxed);
+                    file.publish(|| live.load(Ordering::Relaxed));
+                }
+            }));
+        }
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "0");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn worker_artifact_names_match_each_platform() {
         assert_eq!(platform_dylib_name("handlers", "", ".dll"), "handlers.dll");
         assert_eq!(

@@ -3358,7 +3358,7 @@ struct LoadStats {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_flight_count, wait_for_settled, JsonStatus};
+    use super::{in_flight_count, wait_for_settled, wait_worker_in_flight, JsonStatus};
     use std::fs;
     use std::time::Duration;
 
@@ -3407,5 +3407,18 @@ mod tests {
         assert_eq!(settled.generation, 10);
         assert_eq!(settled.state, "serving");
         assert!(calls >= 4, "settled after only {calls} status read(s)");
+    }
+
+    #[test]
+    fn in_flight_wait_retries_until_the_count_appears() {
+        let path = std::env::temp_dir().join(format!(
+            "hotspike-in-flight-wait-{}.txt",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&path);
+        assert!(!wait_worker_in_flight(&path, Duration::from_millis(30)));
+        fs::write(&path, "1").unwrap();
+        assert!(wait_worker_in_flight(&path, Duration::from_millis(500)));
+        let _ = fs::remove_file(path);
     }
 }
