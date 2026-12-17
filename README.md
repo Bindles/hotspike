@@ -112,9 +112,9 @@ so a run cannot silently measure a different build configuration: rust-lld on
 Windows-GNU when the toolchain ships it, otherwise the system default.
 
 The current harness has **172 checks at the default 20 reloads on Windows**
-(492 at 100 reloads; the supervisor, native-path, injected-overflow,
-hand-started-linker and crash scenarios are `#[cfg(windows)]`, so the
-5-reload CI profile runs fewer checks on Linux and macOS). CI executes that
+(492 at 100 reloads). The 5-reload CI profile runs **108 checks on Windows and
+101 on Linux and macOS**, because the supervisor, native-path, injected-overflow,
+hand-started-linker and crash scenarios are `#[cfg(windows)]`. CI executes that
 short harness on Ubuntu, macOS and Windows; Linux and macOS use polling and
 the `--allow-unload-leak` TLS policy (see `PORTABILITY.md`). It covers
 the historical 132 plus native/polling watch mode, content-hash skipping, a

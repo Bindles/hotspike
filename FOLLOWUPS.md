@@ -87,8 +87,9 @@ kept them after the body future dropped, so unloading the old generation
 crashed in `Bytes::drop`. `Hot::handle` now rebuilds response headers and
 copies every body and trailer frame into host-owned memory while the generation
 is still pinned. The drain checks also wait on a test-only worker in-flight
-count instead of the `Started GET` log line, because current Iron writes a
-request's log lines only at completion.
+file (`HOTSPIKE_TEST_IN_FLIGHT_FILE`) instead of the `Started GET` log line,
+because current Iron writes a request's log lines only at completion and an
+HTTP probe can stall behind the blocking handler on a small runner.
 
 ## What was built in this pass
 

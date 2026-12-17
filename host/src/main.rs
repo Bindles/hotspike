@@ -315,9 +315,9 @@ struct Hot {
     /// `HOTSPIKE_TEST_HOOKS=1`) to prove a failed promotion leaves the
     /// candidate and primary intact.
     test_health_fail: AtomicBool,
-    /// Requests currently inside the worker router. Exposed only through
-    /// `/__hot/__test/worker-in-flight` so a test can wait until a long-running
-    /// handler has actually started without depending on request log timing.
+    /// Requests currently inside the worker router. The harness mirrors this
+    /// to a test-only file (`HOTSPIKE_TEST_IN_FLIGHT_FILE`) so it can wait for
+    /// a blocking handler without another HTTP request on a small runtime.
     worker_in_flight: AtomicU64,
     /// Test-only file mirror of `worker_in_flight` (`HOTSPIKE_TEST_IN_FLIGHT_FILE`).
     /// A blocking worker handler can occupy every free Tokio worker; an HTTP
@@ -992,13 +992,6 @@ async fn promote(State(hot): State<Arc<Hot>>) -> Response {
 async fn test_health_fail(State(hot): State<Arc<Hot>>) -> Response {
     hot.test_health_fail.store(true, Ordering::Relaxed);
     (StatusCode::OK, "promotion health failure armed\n").into_response()
-}
-
-/// Test-only, mounted only with `HOTSPIKE_TEST_HOOKS=1`. Reports how many
-/// requests are inside the worker router right now, so the drain test can wait
-/// for `/slow` to start instead of racing a fixed sleep or the request log.
-async fn test_worker_in_flight(State(hot): State<Arc<Hot>>) -> String {
-    hot.worker_in_flight.load(Ordering::Relaxed).to_string()
 }
 
 async fn rollback(State(hot): State<Arc<Hot>>) -> Response {
@@ -1745,9 +1738,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/__hot/canary/promote", post(promote))
         .route("/__hot/canary/rollback", post(rollback));
     if std::env::var("HOTSPIKE_TEST_HOOKS").as_deref() == Ok("1") {
-        app = app
-            .route("/__hot/__test/health-fail", post(test_health_fail))
-            .route("/__hot/__test/worker-in-flight", get(test_worker_in_flight));
+        app = app.route("/__hot/__test/health-fail", post(test_health_fail));
     }
     let app = app
         .fallback(serve)

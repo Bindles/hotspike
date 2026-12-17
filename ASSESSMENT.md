@@ -96,9 +96,10 @@ under failure:
   is supersession, not a failed reload, and the old counter assertion was
   wrong.
 - **Deterministic drain test.** The standalone and supervisor pinned-request
-  tests wait on a test-only worker in-flight count until `/slow` is running
-  before editing, instead of sleeping 300 ms or reading a log line that current
-  Iron writes only when the request finishes.
+  tests wait on a test-only in-flight file (`HOTSPIKE_TEST_IN_FLIGHT_FILE`)
+  until `/slow` is running before editing, instead of sleeping 300 ms or reading
+  a log line that current Iron writes only when the request finishes. A file
+  probe also cannot stall behind the blocking handler on a small runner.
 - **Promotion re-probe.** A canary that becomes unhealthy while waiting is
   refused at promotion (503, candidate kept, reason recorded).
 - **Supervisor log wait.** The unexpected-exit check waits for the supervisor's
@@ -173,9 +174,10 @@ rows.
   response finished during a reload. `host_owned_headers` and
   `host_owned_frame` have focused tests for repeated headers, sensitivity, data
   frames and trailers.
-- Drain waits use the host's test-only worker-in-flight count
-  (`HOTSPIKE_TEST_HOOKS=1`) instead of the `Started GET` log line, which current
-  Iron buffers until the request completes.
+- Drain waits use the host's test-only worker-in-flight file
+  (`HOTSPIKE_TEST_IN_FLIGHT_FILE`) instead of the `Started GET` log line, which
+  current Iron buffers until the request completes; the HTTP test-hook route
+  was removed so there is only one probe surface.
 - Removed the dead generation assignments left behind when the false
   generation-equality checks were deleted; `cargo fmt --all --check` is clean
   and the harness has no compiler warnings.
