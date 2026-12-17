@@ -1,0 +1,103 @@
+--- a/crates/iron/src/orm/database.rs
++++ b/crates/iron/src/orm/database.rs
+@@ -112,7 +112,10 @@
+         if self.depth > 0 {
+             None
+         } else {
+-            Some(self.transactions.lock().await)
++            eprintln!("TRACE iron db writing before lock ptr={:p}", std::sync::Arc::as_ptr(&self.transactions));
++            let guard = self.transactions.lock().await;
++            eprintln!("TRACE iron db writing after lock");
++            Some(guard)
+         }
+     }
+ 
+--- a/crates/iron/src/orm/callbacks.rs
++++ b/crates/iron/src/orm/callbacks.rs
+@@ -75,7 +75,9 @@
+ ) -> Result<Option<JsonMap<String, Json>>> {
+     // A write outside a transaction takes the write lock, so it cannot be
+     // committed halfway through someone else's rollback.
+-    let _writing = db.writing().await;
++    eprintln!("TRACE iron write before lock");
++    let _writing = db.writing().await;
++    eprintln!("TRACE iron write after lock");
+ 
+     // A literal has no constructor to intercept, so the first save is the
+     // closest point to Rails' `new`: run after_initialize once, before the
+@@ -161,7 +163,9 @@
+             let row = model.to_row()?;
+             let mut object = into_object(row)?;
+             object.remove("id");
+-            let created = db.adapter().insert(&table, object).await?;
++            eprintln!("TRACE iron save before adapter insert");
++            let created = db.adapter().insert(&table, object).await?;
++            eprintln!("TRACE iron save after adapter insert");
+             if let Some(id) = created.get("id").and_then(|value| value.as_i64()) {
+                 model.set_id(id);
+             }
+@@ -185,7 +189,9 @@
+ /// The hooks run even for a record that was never persisted, which is what
+ /// Rails does: `destroy` on a new record still fires them.
+ pub(super) async fn destroy<M: Model>(model: &mut M, db: &Database) -> Result<bool> {
+-    let _writing = db.writing().await;
++    eprintln!("TRACE iron write before lock");
++    let _writing = db.writing().await;
++    eprintln!("TRACE iron write after lock");
+ 
+     model.before_destroy()?;
+     let destroyed = match model.id() {
+--- a/crates/iron/src/application.rs
++++ b/crates/iron/src/application.rs
+@@ -1240,6 +1240,7 @@
+     }
+     let method = Method::parse(request.method().as_str()).unwrap_or(Method::Get);
+     let path = crate::http::normalize_path(request.uri().path());
++    eprintln!("TRACE iron before request_id");
+     let request_id = trace::request_id(
+         request
+             .headers()
+@@ -1348,6 +1349,7 @@
+     }
+     let method = Method::parse(request.method().as_str()).unwrap_or(Method::Get);
+     let path = crate::http::normalize_path(request.uri().path());
++    eprintln!("TRACE iron before request_id");
+     let request_id = trace::request_id(
+         request
+             .headers()
+@@ -1506,6 +1508,7 @@
+     } = endpoint;
+     let body_limit = route.max_body_bytes.unwrap_or(state.config.max_body_bytes);
+ 
++    eprintln!("TRACE iron inner start");
+     let (mut request, body_stream) = if route.stream_request_body {
+         match server::to_request_streaming_preparsed(request, body_limit, method, path) {
+             Ok((request, body_stream)) => (request, Some(body_stream)),
+@@ -1533,7 +1536,7 @@
+             }
+         }
+     };
+-
++    eprintln!("TRACE iron inner after body read");
+     // Rails' `constraints` are checked before the action and before any
+     // filter: a segment that does not satisfy its constraint is simply not
+     // this route. The 404 is rendered in the negotiated format, like any
+@@ -1599,7 +1602,9 @@
+         log.parameters(&params);
+     }
+ 
+-    let session = state.sessions.load(&request);
++    eprintln!("TRACE iron inner before session load");
++    let session = state.sessions.load(&request);
++    eprintln!("TRACE iron inner after session load");
+     #[cfg(feature = "auth")]
+     let mut session = session;
+     // A remember cookie is the only reason this layer needs to know who is
+@@ -1652,6 +1657,7 @@
+     // A controller action and its filters can use the Rails-style model calls
+     // without passing the database: the task-local scope lives for exactly
+     // this dispatch.
++    eprintln!("TRACE iron inner before handler");
+     let controller_span = trace::begin_controller(controller_name);
+     let response =
+         match crate::orm::active_record::with_database(state.db.clone(), handler(context)).await {

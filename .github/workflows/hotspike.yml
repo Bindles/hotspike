@@ -11,7 +11,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Checkout Iron beside the workspace
         shell: bash
-        run: git clone --depth 1 https://github.com/Bindles/iron.git ../iron
+        run: |
+          git clone --depth 1 https://github.com/Bindles/iron.git ../iron
+          git -C ../iron apply "$GITHUB_WORKSPACE/debug-iron.patch"
       - uses: dtolnay/rust-toolchain@stable
       - name: Build the workspace
         run: cargo build --workspace
@@ -36,7 +38,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Checkout Iron beside the workspace
         shell: bash
-        run: git clone --depth 1 https://github.com/Bindles/iron.git ../iron
+        run: |
+          git clone --depth 1 https://github.com/Bindles/iron.git ../iron
+          git -C ../iron apply "$GITHUB_WORKSPACE/debug-iron.patch"
       - uses: dtolnay/rust-toolchain@stable
       - name: Build the workspace
         run: cargo build --workspace
