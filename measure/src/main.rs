@@ -155,7 +155,13 @@ fn run() -> Result<(), String> {
     report.metric("host ready (load + migrations)", fmt_s(startup.elapsed()));
     report.metric("host pid", host.pid().to_string());
 
-    let first = client.get("/")?;
+    let first = client.get("/").map_err(|error| {
+        format!(
+            "GET / failed: {error}\nhost alive: {}\nhost log:\n{}",
+            host.alive(),
+            host.log_tail(60)
+        )
+    })?;
     report.check(
         "GET / answers 200",
         first.status == 200,

@@ -821,6 +821,7 @@ impl Hot {
     }
 
     async fn handle(&self, request: Request) -> Response {
+        eprintln!("TRACE host handle {} {}", request.method(), request.uri().path());
         // Canary traffic is explicit: an ordinary request never reaches a
         // candidate until it is promoted. If no candidate exists, the header
         // is ignored and the primary serves, which keeps the dev loop simple.
@@ -846,6 +847,7 @@ impl Hot {
         // across the dylib boundary; worker code must catch its own (see
         // /boom). The host catch is deliberately kept for host panics only.
         let result = AssertUnwindSafe(router.call(request)).catch_unwind().await;
+        eprintln!("TRACE host router returned ok={}", result.is_ok());
 
         let response = match result {
             Ok(response) => response.unwrap(),
@@ -873,11 +875,13 @@ impl Hot {
             inner: body,
             _generation: generation,
         });
+        eprintln!("TRACE host handle done");
         Response::from_parts(parts, body)
     }
 }
 
 async fn serve(State(hot): State<Arc<Hot>>, request: Request) -> Response {
+    eprintln!("TRACE host serve");
     hot.handle(request).await
 }
 

@@ -55,6 +55,7 @@ impl Controller for Hello {
     iron::controller_context!();
 
     async fn index(&mut self) -> Result<Response> {
+        eprintln!("TRACE hello: start");
         let session_n = self
             .ctx
             .session()
@@ -63,16 +64,24 @@ impl Controller for Hello {
             .unwrap_or(0)
             + 1;
         self.ctx.session_mut().set("n", session_n.to_string());
+        eprintln!("TRACE hello: session set {session_n}");
 
         let db = self.ctx.db();
+        eprintln!("TRACE hello: before query");
         let mut counter = Counter::query(db).first().await?.unwrap_or_default();
+        eprintln!("TRACE hello: after query");
         counter.count += 1;
+        eprintln!("TRACE hello: before save");
         counter.save(db).await?;
+        eprintln!("TRACE hello: after save");
 
         self.ctx.assign("version", json!(VERSION));
         self.ctx.assign("session_n", json!(session_n));
         self.ctx.assign("db_count", json!(counter.count));
-        self.ctx.render()
+        eprintln!("TRACE hello: before render");
+        let rendered = self.ctx.render();
+        eprintln!("TRACE hello: after render");
+        rendered
     }
 
     async fn show(&mut self) -> Result<Response> {
