@@ -11,13 +11,13 @@ fixed the platform assumptions that were already wrong.
 | OS | Runtime status | Evidence |
 |---|---|---|
 | Windows 11 x86_64 | **Measured: the 20-reload gate and 100-reload soak passed (`measure-run-2026-12-07-final-20.txt`, `measure-run-2026-12-07-final-100.txt`; 172 and 492 checks before the two generation-limit checks were added). A clean 175-check run (`archive/measure-runs-2026-12-07/measure-run-2026-12-07-features-r6.txt`) was the earlier absolute-speed baseline.** CI's 5-reload short profile also passes on Windows. | Current performance, loaded-stress result and limits are maintained in `ASSESSMENT.md`; one 4.0 MiB image mapped (unload proven) |
-| Linux x86_64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy), but `HOTSPIKE_MAX_GENERATIONS` bounds a host lifetime (default cap 128; exit 75 at the cap; Unix supervisor restarts).** | GitHub Actions run `50007361729`, commit `764f0f2`, Ubuntu 2 vCPU, polling: build, unit tests, Iron default/driver-free tests and harness pass; p50 1.36 s / p95 1.37 s, 14 mapped worker images, RSS 7.2 -> 14.0 MiB over 5 reloads (about +1.0 MiB per reload); no 20/100-reload soak; unload not proven |
-| macOS arm64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy), but `HOTSPIKE_MAX_GENERATIONS` bounds a host lifetime (default cap 128; exit 75 at the cap; Unix supervisor restarts).** | Same run, macOS 5 vCPU, polling: the same jobs pass with `--allow-unload-leak`; p50 0.71 s / p95 0.86 s, 17 mapped worker images, RSS 5.1 -> 11.5 MiB over 5 reloads; no 20/100-reload soak; unload not proven |
+| Linux x86_64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy), but `HOTSPIKE_MAX_GENERATIONS` bounds a host lifetime (default cap 128; exit 75 at the cap; Unix supervisor restarts).** | GitHub Actions run `50024613860`, commit `ee75c82`, Ubuntu 2 vCPU, polling: build, unit tests, Iron default/driver-free tests and 104 harness checks pass, including the Unix supervisor restart at the generation limit; p50 1.11 s / p95 1.12 s, 14 mapped worker images, RSS 7.2 -> 14.0 MiB over 5 reloads (about +1.0 MiB per reload); no 20/100-reload soak; unload not proven |
+| macOS arm64 | **CI runtime pass, 5-reload short profile; old workers stay mapped (TLS unload policy), but `HOTSPIKE_MAX_GENERATIONS` bounds a host lifetime (default cap 128; exit 75 at the cap; Unix supervisor restarts).** | Same run, macOS 5 vCPU, polling: the same jobs pass with `--allow-unload-leak` and 104 harness checks, including the Unix supervisor restart at the generation limit; p50 0.78 s / p95 0.81 s, 17 mapped worker images, RSS 5.1 -> 11.6 MiB over 5 reloads; no 20/100-reload soak; unload not proven |
 
 This machine has no WSL distribution, no Docker and no macOS host, so the
 Linux and macOS numbers come from GitHub-hosted runners, not this machine. The
 repository-root `.github/workflows/hotspike.yml` runs the short profile on
-Ubuntu, macOS and Windows; run `50007361729` on commit `764f0f2` is green on
+Ubuntu, macOS and Windows; run `50024613860` on commit `ee75c82` is green on
 all three. Linux and macOS pass `--allow-unload-leak` because glibc/dyld keep
 old workers mapped while live runtime threads hold TLS destructors (see
 below); that flag records the policy and does not prove unload. The CI runs

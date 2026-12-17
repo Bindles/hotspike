@@ -490,15 +490,17 @@ that inflated builds).
   migration function.
 - SSE/WebSocket streaming through `GenerationBody`; ordinary and buffered bodies
   are exercised.
-- **Unload on Linux and macOS.** CI run `50007361729` (commit `764f0f2`) builds
+- **Unload on Linux and macOS.** CI run `50024613860` (commit `ee75c82`) builds
   the workspace, runs the unit tests and Iron's default and driver-free library
-  tests, and runs the 5-reload harness on Ubuntu, macOS and Windows. Linux and
-  macOS pass the runtime checks with `--allow-unload-leak`, but old worker
-  images stay mapped there: glibc and dyld keep a library while long-lived
-  runtime threads hold TLS destructors, and Iron's view engine uses
-  `thread_local!` values with `Drop`. Linux CI ended with 14 mapped worker
-  images and RSS 7.2 -> 14.0 MiB over five reloads (about +1.0 MiB per reload);
-  macOS ended with 17 images and RSS 5.1 -> 11.5 MiB. The host now bounds
+  tests, and runs the 5-reload harness on Ubuntu, macOS and Windows (104 checks
+  on Linux and macOS, 110 on Windows, including the Unix supervisor restart at
+  the generation limit). Linux and macOS pass the runtime checks with
+  `--allow-unload-leak`, but old worker images stay mapped there: glibc and
+  dyld keep a library while long-lived runtime threads hold TLS destructors,
+  and Iron's view engine uses `thread_local!` values with `Drop`. Linux CI
+  ended with 14 mapped worker images and RSS 7.2 -> 14.0 MiB over five reloads
+  (about +1.0 MiB per reload); macOS ended with 17 images and RSS 5.1 -> 11.6
+  MiB. The host now bounds
   this lifetime by default with `HOTSPIKE_MAX_GENERATIONS=128` (the next reload
   exits 75 for the supervisor to restart) and both supervisors restart at the
   limit; old images still stay mapped within one host lifetime, so unload

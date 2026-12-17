@@ -394,18 +394,21 @@ with CI-widened tail budgets (`HOTSPIKE_TAIL_P95_RATIO=3`,
 pass `--allow-unload-leak` because old workers stay mapped there; Windows still
 proves unload. Failed runs upload `target/measure/`.
 
-**Executed:** run `50007361729` (commit `764f0f2`, 2026-12-17) is green on
+**Executed:** run `50024613860` (commit `ee75c82`, 2026-12-17) is green on
 Linux x86_64 (2 vCPU), macOS arm64 (5 vCPU) and Windows. The short CI runs
-measured p50 1.36 s / p95 1.37 s on Linux and p50 0.71 s / p95 0.86 s on macOS
-(5 samples; not a parity claim). The CI iterations also found and fixed the
+measured p50 1.11 s / p95 1.12 s on Linux and p50 0.78 s / p95 0.81 s on macOS
+(5 samples; not a parity claim). Linux and macOS ran 104 checks each and
+Windows 110; both Unix jobs passed the new generation-limit exit and Unix
+supervisor restart checks. The CI iterations also found and fixed the
 host/worker Tokio feature mismatch (`full` enabled `parking_lot`, changing
 shared dylib layouts), CRLF source-anchor edits on the Windows checkout,
 polling-burst builds spanning more than one build, a native burst trailing
 event that could change the generation during the template check, and the
 supervisor in-flight probe stalling behind a blocking `/slow` handler on a
-small runner. Linux ended with 14 mapped worker images and macOS with 17;
-their unload and long-run memory gate remain unproven. **Acceptance:** each
-platform green; no p50 parity claim from CI.
+small runner. Linux ended with 14 mapped worker images (RSS 7.2 -> 14.0 MiB
+over five reloads) and macOS with 17 (RSS 5.1 -> 11.6 MiB); their unload and
+long-run memory gate remain unproven. **Acceptance:** each platform green; no
+p50 parity claim from CI.
 
 ## Lower-value or premature
 

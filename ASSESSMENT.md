@@ -66,14 +66,15 @@ harness now has 174 checks at 20 reloads; the new Windows 20-reload run passed
 174/174 with the two generation-limit checks and zero failures. A separate loaded stress run still held p99 to
 1.73× the median with 20,116 requests at zero failures.
 
-On 2026-12-17, GitHub Actions run `50007361729` (commit `764f0f2`) passed on
+On 2026-12-17, GitHub Actions run `50024613860` (commit `ee75c82`) passed on
 Ubuntu x86_64 (2 vCPU), macOS arm64 (5 vCPU) and Windows: workspace build, unit
 tests, Iron library tests with default and no default features, and the
-5-reload harness. Hosted CI measured p50 1.36 s / p95 1.37 s on Linux and
-p50 0.71 s / p95 0.86 s on macOS, with the CI-widened tail budgets. Windows also
-passed the native 5-reload harness with its unload and supervisor checks.
-These are short 5-reload checks, not 20/100-reload soaks or a performance-parity
-claim.
+5-reload harness (104 checks on Linux/macOS, 110 on Windows). Hosted CI
+measured p50 1.11 s / p95 1.12 s on Linux and p50 0.78 s / p95 0.81 s on
+macOS, with the CI-widened tail budgets. Both Unix jobs passed the
+generation-limit exit and Unix supervisor restart checks; Windows also passed
+the native 5-reload harness with its unload and supervisor checks. These are
+short 5-reload checks, not 20/100-reload soaks or a performance-parity claim.
 
 ## 3. Reliability work in this pass
 
