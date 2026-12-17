@@ -25,11 +25,15 @@ jobs:
       - uses: actions/checkout@v4
 
       # The private hotspike repo is intentionally beside an Iron checkout.
-      # On a runner that means cloning Iron into the sibling directory.
+      # Pin the public Iron commit the recorded runs used, so the same hotspike
+      # commit always tests against the same framework.
       - name: Checkout Iron beside the workspace
         shell: bash
         run: |
-          git clone --depth 1 https://github.com/Bindles/iron.git ../iron
+          git init ../iron
+          git -C ../iron remote add origin https://github.com/Bindles/iron.git
+          git -C ../iron fetch --depth 1 origin 17f3512ca22fc69a407cf1f73a847e976a0b9f6a
+          git -C ../iron checkout --detach FETCH_HEAD
           git -C ../iron rev-parse --short HEAD
 
       # windows-latest is MSVC, where the linker policy correctly keeps the

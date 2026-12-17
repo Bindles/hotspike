@@ -2656,13 +2656,15 @@ fn wait_ready(client: &Client, timeout: Duration) -> Result<(), String> {
 /// once per request at completion, so a log line cannot prove that `/slow` has
 /// started. The host mirrors the in-flight count to a file so the probe cannot
 /// stall behind the same blocking handler when the runtime has few workers.
+fn in_flight_count(in_flight_file: &Path) -> Option<u64> {
+    fs::read_to_string(in_flight_file).ok()?.trim().parse().ok()
+}
+
 fn wait_worker_in_flight(in_flight_file: &Path, timeout: Duration) -> bool {
     let started = Instant::now();
     while started.elapsed() < timeout {
-        if let Ok(text) = fs::read_to_string(in_flight_file) {
-            if text.trim().parse::<u64>().unwrap_or(0) >= 1 {
-                return true;
-            }
+        if in_flight_count(in_flight_file).unwrap_or(0) >= 1 {
+            return true;
         }
         thread::sleep(Duration::from_millis(10));
     }
@@ -2673,33 +2675,42 @@ fn wait_worker_in_flight(in_flight_file: &Path, timeout: Duration) -> bool {
 /// has stayed unchanged for one settle window. Native watchers can report a
 /// trailing event from a burst after the last edit is already served.
 fn wait_settled(client: &Client, timeout: Duration) -> Result<JsonStatus, String> {
+    wait_for_settled(|| client.status_json(), SETTLE, timeout)
+}
+
+fn wait_for_settled<F>(
+    mut status: F,
+    settle: Duration,
+    timeout: Duration,
+) -> Result<JsonStatus, String>
+where
+    F: FnMut() -> Result<JsonStatus, String>,
+{
     let started = Instant::now();
     let mut last_generation = None;
     let mut stable_since = Instant::now();
     loop {
-        if let Ok(status) = client.status_json() {
-            if status.state == "serving" {
-                if last_generation == Some(status.generation) {
-                    if stable_since.elapsed() >= SETTLE {
-                        return Ok(status);
+        match status() {
+            Ok(current) if current.state == "serving" => {
+                if last_generation == Some(current.generation) {
+                    if stable_since.elapsed() >= settle {
+                        return Ok(current);
                     }
                 } else {
-                    last_generation = Some(status.generation);
+                    last_generation = Some(current.generation);
                     stable_since = Instant::now();
                 }
-            } else {
+            }
+            _ => {
                 last_generation = None;
             }
-        } else {
-            last_generation = None;
         }
         if started.elapsed() > timeout {
-            let last = client
-                .status_json()
-                .map(|status| {
+            let last = status()
+                .map(|current| {
                     format!(
                         "generation {}, state {}, live {}",
-                        status.generation, status.state, status.live_generations
+                        current.generation, current.state, current.live_generations
                     )
                 })
                 .unwrap_or_else(|error| error);
@@ -3343,4 +3354,58 @@ struct LoadStats {
     unparsable: u64,
     versions: BTreeSet<String>,
     latencies: Vec<Duration>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{in_flight_count, wait_for_settled, JsonStatus};
+    use std::fs;
+    use std::time::Duration;
+
+    fn status(state: &str, generation: u64) -> JsonStatus {
+        let mut status = JsonStatus::default();
+        status.generation = generation;
+        status.state = state.to_string();
+        status
+    }
+
+    #[test]
+    fn in_flight_count_reads_only_the_mirrored_number() {
+        let path = std::env::temp_dir().join(format!(
+            "hotspike-in-flight-probe-{}.txt",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&path);
+        assert_eq!(in_flight_count(&path), None);
+        fs::write(&path, "0").unwrap();
+        assert_eq!(in_flight_count(&path), Some(0));
+        fs::write(&path, " 2\r\n").unwrap();
+        assert_eq!(in_flight_count(&path), Some(2));
+        fs::write(&path, "started").unwrap();
+        assert_eq!(in_flight_count(&path), None);
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn settling_resets_on_a_generation_change() {
+        let mut calls = 0;
+        let settled = wait_for_settled(
+            || {
+                calls += 1;
+                let (state, generation) = match calls {
+                    1 => ("building", 9),
+                    2 => ("serving", 9),
+                    3 => ("serving", 10),
+                    _ => ("serving", 10),
+                };
+                Ok(status(state, generation))
+            },
+            Duration::from_millis(5),
+            Duration::from_secs(2),
+        )
+        .unwrap();
+        assert_eq!(settled.generation, 10);
+        assert_eq!(settled.state, "serving");
+        assert!(calls >= 4, "settled after only {calls} status read(s)");
+    }
 }

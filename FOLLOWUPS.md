@@ -365,8 +365,9 @@ The generation body should make that safe, but only a real platform run proves
 it.
 
 **Added:** the repository-root `.github/workflows/hotspike.yml` runs a matrix of Ubuntu, macOS and
-Windows. Each job clones public Iron beside the workspace, builds the
-workspace, runs `cargo test -p host -p shared -p measure`, runs Iron's library
+Windows. Each job fetches public Iron at pinned commit `17f3512` beside the
+workspace, builds the workspace, runs `cargo test -p host -p shared -p measure`,
+runs Iron's library
 suite in default and driver-free builds, and runs the harness with
 `HOTSPIKE_RELOADS=5` (its minimum; polling on Linux/macOS, native on Windows)
 with CI-widened tail budgets (`HOTSPIKE_TAIL_P95_RATIO=3`,
@@ -499,9 +500,9 @@ build profile shows `cargo` is the dominant remaining cost after item 7.
 From `hotspike/`:
 
 ```bash
-cargo test -p host                     # 22 tests: 17 host + 5 CLI
+cargo test -p host                     # 23 tests: 18 host + 5 CLI
 cargo test -p shared                   # 5 tests
-cargo test -p measure                  # 3 gate tests
+cargo test -p measure                  # 5 tests: 3 gate + 2 harness
 cargo build --workspace                # also builds the CLI used by the harness
 ./target/debug/measure                 # default 20 reloads
 HOTSPIKE_RELOADS=100 ./target/debug/measure

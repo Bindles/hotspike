@@ -196,7 +196,9 @@ rows.
   trailing native event cannot change the generation during the template check.
   The supervisor drain wait reads a test-only in-flight file instead of polling
   an HTTP hook that can stall behind the blocking `/slow` handler on a small
-  runner.
+  runner. The host serializes those file writes, and focused unit tests cover
+  the file parser and settle transition. CI pins Iron at `17f3512` so a run is
+  reproducible.
 - The final evidence is checked in as
   `measure-run-2026-12-07-final-20.txt` (20 reloads),
   `measure-run-2026-12-07-final-100.txt` (100 reloads), and

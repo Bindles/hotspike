@@ -322,7 +322,33 @@ struct Hot {
     /// Test-only file mirror of `worker_in_flight` (`HOTSPIKE_TEST_IN_FLIGHT_FILE`).
     /// A blocking worker handler can occupy every free Tokio worker; an HTTP
     /// test hook would then stall even though the handler has already started.
-    test_in_flight_file: Option<PathBuf>,
+    test_in_flight_file: Option<InFlightFile>,
+}
+
+/// Test-only mirror of `worker_in_flight` to a file. The mutex serializes
+/// writes so the file cannot be left stale by two request threads finishing
+/// out of order.
+struct InFlightFile {
+    path: PathBuf,
+    lock: Mutex<()>,
+}
+
+impl InFlightFile {
+    fn new(path: PathBuf) -> Self {
+        let _ = std::fs::write(&path, "0");
+        Self {
+            path,
+            lock: Mutex::new(()),
+        }
+    }
+
+    fn publish(&self, count: impl FnOnce() -> u64) {
+        let _guard = self
+            .lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = std::fs::write(&self.path, count().to_string());
+    }
 }
 
 /// Decrements the worker request count on every exit path, including a dropped
@@ -331,8 +357,8 @@ struct InFlightGuard<'a>(&'a Hot);
 
 impl Drop for InFlightGuard<'_> {
     fn drop(&mut self) {
-        let remaining = self.0.worker_in_flight.fetch_sub(1, Ordering::Relaxed) - 1;
-        self.0.publish_in_flight(remaining);
+        self.0.worker_in_flight.fetch_sub(1, Ordering::Relaxed);
+        self.0.publish_in_flight();
     }
 }
 
@@ -366,11 +392,9 @@ impl Hot {
         let route_count = generation.route_count;
         let route_fingerprint = generation.route_fingerprint;
         let migrations_applied = generation.migrations_applied;
-        let test_in_flight_file =
-            std::env::var_os("HOTSPIKE_TEST_IN_FLIGHT_FILE").map(PathBuf::from);
-        if let Some(path) = &test_in_flight_file {
-            let _ = std::fs::write(path, "0");
-        }
+        let test_in_flight_file = std::env::var_os("HOTSPIKE_TEST_IN_FLIGHT_FILE")
+            .map(PathBuf::from)
+            .map(InFlightFile::new);
         Ok(Self {
             generation: ArcSwap::from_pointee(generation),
             canary: ArcSwapOption::empty(),
@@ -398,9 +422,9 @@ impl Hot {
         })
     }
 
-    fn publish_in_flight(&self, count: u64) {
-        if let Some(path) = &self.test_in_flight_file {
-            let _ = std::fs::write(path, count.to_string());
+    fn publish_in_flight(&self) {
+        if let Some(file) = &self.test_in_flight_file {
+            file.publish(|| self.worker_in_flight.load(Ordering::Relaxed));
         }
     }
 
@@ -855,9 +879,9 @@ impl Hot {
             self.generation.load_full()
         };
         let mut router = generation.router.clone();
-        let in_flight = self.worker_in_flight.fetch_add(1, Ordering::Relaxed) + 1;
+        self.worker_in_flight.fetch_add(1, Ordering::Relaxed);
         let _in_flight = InFlightGuard(self);
-        self.publish_in_flight(in_flight);
+        self.publish_in_flight();
 
         // This catches a host-side panic in iron's own code. A panic in the
         // worker is a foreign exception to this runtime and cannot be caught
@@ -1792,7 +1816,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::{
         ensure_loopback, failure_is_stale, host_owned_frame, host_owned_headers,
-        is_loopback_authority, is_loopback_origin, platform_dylib_name, StatusView,
+        is_loopback_authority, is_loopback_origin, platform_dylib_name, InFlightFile, StatusView,
     };
 
     #[test]
@@ -1951,6 +1975,21 @@ mod tests {
         assert!(is_loopback_origin("http://127.0.0.1:3111"));
         assert!(is_loopback_origin("http://localhost:3111"));
         assert!(!is_loopback_origin("https://example.com"));
+    }
+
+    #[test]
+    fn in_flight_file_mirror_publishes_the_current_count() {
+        let path = std::env::temp_dir().join(format!(
+            "hotspike-in-flight-mirror-{}.txt",
+            std::process::id()
+        ));
+        let file = InFlightFile::new(path.clone());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "0");
+        file.publish(|| 3);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "3");
+        file.publish(|| 0);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "0");
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
