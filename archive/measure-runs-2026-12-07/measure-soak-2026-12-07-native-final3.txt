@@ -1,0 +1,1003 @@
+PASS GET / answers 200 — status 200
+PASS a fresh database starts at one row — db 1
+PASS a fresh session starts at one — session 1
+PASS the first generation is 1 — generation 1
+PASS text status keeps last_error last — last_error "<none>"
+PASS status.json is serving the first generation — generation 1, state serving, live 1, pinned 0
+PASS the host inherited the linker the harness selected — host reports "rust-lld (from the environment)", expected "rust-lld"
+PASS the watcher picks a mode and reports it — watch mode "native"
+PASS the startup generation is not health-gated — 0 check(s), 0 failure(s) at startup
+PASS status.json reports the route shape and startup migrations — 4 route(s), fingerprint Some("c2d5a4350edc3ab2"), 2 migration(s) applied
+PASS a reload reports an added route — route_changed true, route_count 4 -> 5
+PASS a route change is logged for the developer — host log has the route-change warning
+PASS restoring a route reports the reverse change — route_changed true, route_count 4 (expected 4)
+PASS /db reads the same row the page counted — {"count":1,"id":1,"label":null}
+PASS reload 1 serves v101 — version v101
+PASS reload 1 keeps the session — 51 -> 52 (+1)
+PASS reload 1 keeps the row — 51 -> 52 (+1)
+PASS reload 1 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 2 serves v102 — version v102
+PASS reload 2 keeps the session — 52 -> 53 (+1)
+PASS reload 2 keeps the row — 52 -> 53 (+1)
+PASS reload 2 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 3 serves v103 — version v103
+PASS reload 3 keeps the session — 53 -> 54 (+1)
+PASS reload 3 keeps the row — 53 -> 54 (+1)
+PASS reload 3 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 4 serves v104 — version v104
+PASS reload 4 keeps the session — 54 -> 55 (+1)
+PASS reload 4 keeps the row — 54 -> 55 (+1)
+PASS reload 4 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 5 serves v105 — version v105
+PASS reload 5 keeps the session — 55 -> 56 (+1)
+PASS reload 5 keeps the row — 55 -> 56 (+1)
+PASS reload 5 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 6 serves v106 — version v106
+PASS reload 6 keeps the session — 56 -> 57 (+1)
+PASS reload 6 keeps the row — 56 -> 57 (+1)
+PASS reload 6 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 7 serves v107 — version v107
+PASS reload 7 keeps the session — 57 -> 58 (+1)
+PASS reload 7 keeps the row — 57 -> 58 (+1)
+PASS reload 7 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 8 serves v108 — version v108
+PASS reload 8 keeps the session — 58 -> 59 (+1)
+PASS reload 8 keeps the row — 58 -> 59 (+1)
+PASS reload 8 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 9 serves v109 — version v109
+PASS reload 9 keeps the session — 59 -> 60 (+1)
+PASS reload 9 keeps the row — 59 -> 60 (+1)
+PASS reload 9 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 10 serves v110 — version v110
+PASS reload 10 keeps the session — 60 -> 61 (+1)
+PASS reload 10 keeps the row — 60 -> 61 (+1)
+PASS reload 10 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 11 serves v111 — version v111
+PASS reload 11 keeps the session — 61 -> 62 (+1)
+PASS reload 11 keeps the row — 61 -> 62 (+1)
+PASS reload 11 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 12 serves v112 — version v112
+PASS reload 12 keeps the session — 62 -> 63 (+1)
+PASS reload 12 keeps the row — 62 -> 63 (+1)
+PASS reload 12 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 13 serves v113 — version v113
+PASS reload 13 keeps the session — 63 -> 64 (+1)
+PASS reload 13 keeps the row — 63 -> 64 (+1)
+PASS reload 13 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 14 serves v114 — version v114
+PASS reload 14 keeps the session — 64 -> 65 (+1)
+PASS reload 14 keeps the row — 64 -> 65 (+1)
+PASS reload 14 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 15 serves v115 — version v115
+PASS reload 15 keeps the session — 65 -> 66 (+1)
+PASS reload 15 keeps the row — 65 -> 66 (+1)
+PASS reload 15 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 16 serves v116 — version v116
+PASS reload 16 keeps the session — 66 -> 67 (+1)
+PASS reload 16 keeps the row — 66 -> 67 (+1)
+PASS reload 16 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 17 serves v117 — version v117
+PASS reload 17 keeps the session — 67 -> 68 (+1)
+PASS reload 17 keeps the row — 67 -> 68 (+1)
+PASS reload 17 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 18 serves v118 — version v118
+PASS reload 18 keeps the session — 68 -> 69 (+1)
+PASS reload 18 keeps the row — 68 -> 69 (+1)
+PASS reload 18 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 19 serves v119 — version v119
+PASS reload 19 keeps the session — 69 -> 70 (+1)
+PASS reload 19 keeps the row — 69 -> 70 (+1)
+PASS reload 19 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 20 serves v120 — version v120
+PASS reload 20 keeps the session — 70 -> 71 (+1)
+PASS reload 20 keeps the row — 70 -> 71 (+1)
+PASS reload 20 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 21 serves v121 — version v121
+PASS reload 21 keeps the session — 71 -> 72 (+1)
+PASS reload 21 keeps the row — 71 -> 72 (+1)
+PASS reload 21 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 22 serves v122 — version v122
+PASS reload 22 keeps the session — 72 -> 73 (+1)
+PASS reload 22 keeps the row — 72 -> 73 (+1)
+PASS reload 22 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 23 serves v123 — version v123
+PASS reload 23 keeps the session — 73 -> 74 (+1)
+PASS reload 23 keeps the row — 73 -> 74 (+1)
+PASS reload 23 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 24 serves v124 — version v124
+PASS reload 24 keeps the session — 74 -> 75 (+1)
+PASS reload 24 keeps the row — 74 -> 75 (+1)
+PASS reload 24 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 25 serves v125 — version v125
+PASS reload 25 keeps the session — 75 -> 76 (+1)
+PASS reload 25 keeps the row — 75 -> 76 (+1)
+PASS reload 25 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 26 serves v126 — version v126
+PASS reload 26 keeps the session — 76 -> 77 (+1)
+PASS reload 26 keeps the row — 76 -> 77 (+1)
+PASS reload 26 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 27 serves v127 — version v127
+PASS reload 27 keeps the session — 77 -> 78 (+1)
+PASS reload 27 keeps the row — 77 -> 78 (+1)
+PASS reload 27 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 28 serves v128 — version v128
+PASS reload 28 keeps the session — 78 -> 79 (+1)
+PASS reload 28 keeps the row — 78 -> 79 (+1)
+PASS reload 28 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 29 serves v129 — version v129
+PASS reload 29 keeps the session — 79 -> 80 (+1)
+PASS reload 29 keeps the row — 79 -> 80 (+1)
+PASS reload 29 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 30 serves v130 — version v130
+PASS reload 30 keeps the session — 80 -> 81 (+1)
+PASS reload 30 keeps the row — 80 -> 81 (+1)
+PASS reload 30 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 31 serves v131 — version v131
+PASS reload 31 keeps the session — 81 -> 82 (+1)
+PASS reload 31 keeps the row — 81 -> 82 (+1)
+PASS reload 31 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 32 serves v132 — version v132
+PASS reload 32 keeps the session — 82 -> 83 (+1)
+PASS reload 32 keeps the row — 82 -> 83 (+1)
+PASS reload 32 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 33 serves v133 — version v133
+PASS reload 33 keeps the session — 83 -> 84 (+1)
+PASS reload 33 keeps the row — 83 -> 84 (+1)
+PASS reload 33 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 34 serves v134 — version v134
+PASS reload 34 keeps the session — 84 -> 85 (+1)
+PASS reload 34 keeps the row — 84 -> 85 (+1)
+PASS reload 34 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 35 serves v135 — version v135
+PASS reload 35 keeps the session — 85 -> 86 (+1)
+PASS reload 35 keeps the row — 85 -> 86 (+1)
+PASS reload 35 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 36 serves v136 — version v136
+PASS reload 36 keeps the session — 86 -> 87 (+1)
+PASS reload 36 keeps the row — 86 -> 87 (+1)
+PASS reload 36 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 37 serves v137 — version v137
+PASS reload 37 keeps the session — 87 -> 88 (+1)
+PASS reload 37 keeps the row — 87 -> 88 (+1)
+PASS reload 37 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 38 serves v138 — version v138
+PASS reload 38 keeps the session — 88 -> 89 (+1)
+PASS reload 38 keeps the row — 88 -> 89 (+1)
+PASS reload 38 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 39 serves v139 — version v139
+PASS reload 39 keeps the session — 89 -> 90 (+1)
+PASS reload 39 keeps the row — 89 -> 90 (+1)
+PASS reload 39 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 40 serves v140 — version v140
+PASS reload 40 keeps the session — 90 -> 91 (+1)
+PASS reload 40 keeps the row — 90 -> 91 (+1)
+PASS reload 40 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 41 serves v141 — version v141
+PASS reload 41 keeps the session — 91 -> 92 (+1)
+PASS reload 41 keeps the row — 91 -> 92 (+1)
+PASS reload 41 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 42 serves v142 — version v142
+PASS reload 42 keeps the session — 92 -> 93 (+1)
+PASS reload 42 keeps the row — 92 -> 93 (+1)
+PASS reload 42 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 43 serves v143 — version v143
+PASS reload 43 keeps the session — 93 -> 94 (+1)
+PASS reload 43 keeps the row — 93 -> 94 (+1)
+PASS reload 43 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 44 serves v144 — version v144
+PASS reload 44 keeps the session — 94 -> 95 (+1)
+PASS reload 44 keeps the row — 94 -> 95 (+1)
+PASS reload 44 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 45 serves v145 — version v145
+PASS reload 45 keeps the session — 95 -> 96 (+1)
+PASS reload 45 keeps the row — 95 -> 96 (+1)
+PASS reload 45 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 46 serves v146 — version v146
+PASS reload 46 keeps the session — 96 -> 97 (+1)
+PASS reload 46 keeps the row — 96 -> 97 (+1)
+PASS reload 46 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 47 serves v147 — version v147
+PASS reload 47 keeps the session — 97 -> 98 (+1)
+PASS reload 47 keeps the row — 97 -> 98 (+1)
+PASS reload 47 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 48 serves v148 — version v148
+PASS reload 48 keeps the session — 98 -> 99 (+1)
+PASS reload 48 keeps the row — 98 -> 99 (+1)
+PASS reload 48 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 49 serves v149 — version v149
+PASS reload 49 keeps the session — 99 -> 100 (+1)
+PASS reload 49 keeps the row — 99 -> 100 (+1)
+PASS reload 49 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 50 serves v150 — version v150
+PASS reload 50 keeps the session — 100 -> 101 (+1)
+PASS reload 50 keeps the row — 100 -> 101 (+1)
+PASS reload 50 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 51 serves v151 — version v151
+PASS reload 51 keeps the session — 101 -> 102 (+1)
+PASS reload 51 keeps the row — 101 -> 102 (+1)
+PASS reload 51 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 52 serves v152 — version v152
+PASS reload 52 keeps the session — 102 -> 103 (+1)
+PASS reload 52 keeps the row — 102 -> 103 (+1)
+PASS reload 52 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 53 serves v153 — version v153
+PASS reload 53 keeps the session — 103 -> 104 (+1)
+PASS reload 53 keeps the row — 103 -> 104 (+1)
+PASS reload 53 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 54 serves v154 — version v154
+PASS reload 54 keeps the session — 104 -> 105 (+1)
+PASS reload 54 keeps the row — 104 -> 105 (+1)
+PASS reload 54 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 55 serves v155 — version v155
+PASS reload 55 keeps the session — 105 -> 106 (+1)
+PASS reload 55 keeps the row — 105 -> 106 (+1)
+PASS reload 55 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 56 serves v156 — version v156
+PASS reload 56 keeps the session — 106 -> 107 (+1)
+PASS reload 56 keeps the row — 106 -> 107 (+1)
+PASS reload 56 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 57 serves v157 — version v157
+PASS reload 57 keeps the session — 107 -> 108 (+1)
+PASS reload 57 keeps the row — 107 -> 108 (+1)
+PASS reload 57 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 58 serves v158 — version v158
+PASS reload 58 keeps the session — 108 -> 109 (+1)
+PASS reload 58 keeps the row — 108 -> 109 (+1)
+PASS reload 58 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 59 serves v159 — version v159
+PASS reload 59 keeps the session — 109 -> 110 (+1)
+PASS reload 59 keeps the row — 109 -> 110 (+1)
+PASS reload 59 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 60 serves v160 — version v160
+PASS reload 60 keeps the session — 110 -> 111 (+1)
+PASS reload 60 keeps the row — 110 -> 111 (+1)
+PASS reload 60 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 61 serves v161 — version v161
+PASS reload 61 keeps the session — 111 -> 112 (+1)
+PASS reload 61 keeps the row — 111 -> 112 (+1)
+PASS reload 61 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 62 serves v162 — version v162
+PASS reload 62 keeps the session — 112 -> 113 (+1)
+PASS reload 62 keeps the row — 112 -> 113 (+1)
+PASS reload 62 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 63 serves v163 — version v163
+PASS reload 63 keeps the session — 113 -> 114 (+1)
+PASS reload 63 keeps the row — 113 -> 114 (+1)
+PASS reload 63 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 64 serves v164 — version v164
+PASS reload 64 keeps the session — 114 -> 115 (+1)
+PASS reload 64 keeps the row — 114 -> 115 (+1)
+PASS reload 64 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 65 serves v165 — version v165
+PASS reload 65 keeps the session — 115 -> 116 (+1)
+PASS reload 65 keeps the row — 115 -> 116 (+1)
+PASS reload 65 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 66 serves v166 — version v166
+PASS reload 66 keeps the session — 116 -> 117 (+1)
+PASS reload 66 keeps the row — 116 -> 117 (+1)
+PASS reload 66 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 67 serves v167 — version v167
+PASS reload 67 keeps the session — 117 -> 118 (+1)
+PASS reload 67 keeps the row — 117 -> 118 (+1)
+PASS reload 67 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 68 serves v168 — version v168
+PASS reload 68 keeps the session — 118 -> 119 (+1)
+PASS reload 68 keeps the row — 118 -> 119 (+1)
+PASS reload 68 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 69 serves v169 — version v169
+PASS reload 69 keeps the session — 119 -> 120 (+1)
+PASS reload 69 keeps the row — 119 -> 120 (+1)
+PASS reload 69 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 70 serves v170 — version v170
+PASS reload 70 keeps the session — 120 -> 121 (+1)
+PASS reload 70 keeps the row — 120 -> 121 (+1)
+PASS reload 70 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 71 serves v171 — version v171
+PASS reload 71 keeps the session — 121 -> 122 (+1)
+PASS reload 71 keeps the row — 121 -> 122 (+1)
+PASS reload 71 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 72 serves v172 — version v172
+PASS reload 72 keeps the session — 122 -> 123 (+1)
+PASS reload 72 keeps the row — 122 -> 123 (+1)
+PASS reload 72 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 73 serves v173 — version v173
+PASS reload 73 keeps the session — 123 -> 124 (+1)
+PASS reload 73 keeps the row — 123 -> 124 (+1)
+PASS reload 73 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 74 serves v174 — version v174
+PASS reload 74 keeps the session — 124 -> 125 (+1)
+PASS reload 74 keeps the row — 124 -> 125 (+1)
+PASS reload 74 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 75 serves v175 — version v175
+PASS reload 75 keeps the session — 125 -> 126 (+1)
+PASS reload 75 keeps the row — 125 -> 126 (+1)
+PASS reload 75 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 76 serves v176 — version v176
+PASS reload 76 keeps the session — 126 -> 127 (+1)
+PASS reload 76 keeps the row — 126 -> 127 (+1)
+PASS reload 76 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 77 serves v177 — version v177
+PASS reload 77 keeps the session — 127 -> 128 (+1)
+PASS reload 77 keeps the row — 127 -> 128 (+1)
+PASS reload 77 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 78 serves v178 — version v178
+PASS reload 78 keeps the session — 128 -> 129 (+1)
+PASS reload 78 keeps the row — 128 -> 129 (+1)
+PASS reload 78 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 79 serves v179 — version v179
+PASS reload 79 keeps the session — 129 -> 130 (+1)
+PASS reload 79 keeps the row — 129 -> 130 (+1)
+PASS reload 79 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 80 serves v180 — version v180
+PASS reload 80 keeps the session — 130 -> 131 (+1)
+PASS reload 80 keeps the row — 130 -> 131 (+1)
+PASS reload 80 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 81 serves v181 — version v181
+PASS reload 81 keeps the session — 131 -> 132 (+1)
+PASS reload 81 keeps the row — 131 -> 132 (+1)
+PASS reload 81 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 82 serves v182 — version v182
+PASS reload 82 keeps the session — 132 -> 133 (+1)
+PASS reload 82 keeps the row — 132 -> 133 (+1)
+PASS reload 82 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 83 serves v183 — version v183
+PASS reload 83 keeps the session — 133 -> 134 (+1)
+PASS reload 83 keeps the row — 133 -> 134 (+1)
+PASS reload 83 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 84 serves v184 — version v184
+PASS reload 84 keeps the session — 134 -> 135 (+1)
+PASS reload 84 keeps the row — 134 -> 135 (+1)
+PASS reload 84 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 85 serves v185 — version v185
+PASS reload 85 keeps the session — 135 -> 136 (+1)
+PASS reload 85 keeps the row — 135 -> 136 (+1)
+PASS reload 85 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 86 serves v186 — version v186
+PASS reload 86 keeps the session — 136 -> 137 (+1)
+PASS reload 86 keeps the row — 136 -> 137 (+1)
+PASS reload 86 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 87 serves v187 — version v187
+PASS reload 87 keeps the session — 137 -> 138 (+1)
+PASS reload 87 keeps the row — 137 -> 138 (+1)
+PASS reload 87 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 88 serves v188 — version v188
+PASS reload 88 keeps the session — 138 -> 139 (+1)
+PASS reload 88 keeps the row — 138 -> 139 (+1)
+PASS reload 88 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 89 serves v189 — version v189
+PASS reload 89 keeps the session — 139 -> 140 (+1)
+PASS reload 89 keeps the row — 139 -> 140 (+1)
+PASS reload 89 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 90 serves v190 — version v190
+PASS reload 90 keeps the session — 140 -> 141 (+1)
+PASS reload 90 keeps the row — 140 -> 141 (+1)
+PASS reload 90 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 91 serves v191 — version v191
+PASS reload 91 keeps the session — 141 -> 142 (+1)
+PASS reload 91 keeps the row — 141 -> 142 (+1)
+PASS reload 91 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 92 serves v192 — version v192
+PASS reload 92 keeps the session — 142 -> 143 (+1)
+PASS reload 92 keeps the row — 142 -> 143 (+1)
+PASS reload 92 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 93 serves v193 — version v193
+PASS reload 93 keeps the session — 143 -> 144 (+1)
+PASS reload 93 keeps the row — 143 -> 144 (+1)
+PASS reload 93 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 94 serves v194 — version v194
+PASS reload 94 keeps the session — 144 -> 145 (+1)
+PASS reload 94 keeps the row — 144 -> 145 (+1)
+PASS reload 94 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 95 serves v195 — version v195
+PASS reload 95 keeps the session — 145 -> 146 (+1)
+PASS reload 95 keeps the row — 145 -> 146 (+1)
+PASS reload 95 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 96 serves v196 — version v196
+PASS reload 96 keeps the session — 146 -> 147 (+1)
+PASS reload 96 keeps the row — 146 -> 147 (+1)
+PASS reload 96 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 97 serves v197 — version v197
+PASS reload 97 keeps the session — 147 -> 148 (+1)
+PASS reload 97 keeps the row — 147 -> 148 (+1)
+PASS reload 97 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 98 serves v198 — version v198
+PASS reload 98 keeps the session — 148 -> 149 (+1)
+PASS reload 98 keeps the row — 148 -> 149 (+1)
+PASS reload 98 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 99 serves v199 — version v199
+PASS reload 99 keeps the session — 149 -> 150 (+1)
+PASS reload 99 keeps the row — 149 -> 150 (+1)
+PASS reload 99 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS reload 100 serves v200 — version v200
+PASS reload 100 keeps the session — 150 -> 151 (+1)
+PASS reload 100 keeps the row — 150 -> 151 (+1)
+PASS reload 100 leaves one worker library on disk — 1 file(s), 4.0 MiB
+PASS the reload p95 stays under 2 s — 1.10 s
+PASS the reload journal has one live generation after clean reloads — generation 103, state serving, live 1, pinned 0
+PASS every reload passed the pre-promotion health probe — 102 health check(s) for 100 clean reload(s), 0 failure(s)
+PASS the native watch handles real changes — 408 event(s), 0 overflow(s), mode "native", generation 103
+PASS a content-identical save does not reload — generation 103 -> 103, reloads 102 -> 102
+PASS the watcher skips the unchanged content explicitly — skipped 0 -> 1 after 412 event(s)
+PASS a 20-edit burst serves the last edit — version v319
+PASS a 20-edit burst costs at most one queued build — generation 103 -> 105 for 20 edits
+PASS the watcher coalesced the burst — coalesced 309 -> 375, generation 103 -> 105
+PASS a template edit does not reload code — generation 105
+PASS the journal sees the in-flight old generation — generation 106, state serving, live 2, pinned 1
+PASS an in-flight request finishes on the old generation — body "slow v3"
+PASS the old generation drains after the in-flight request — state serving, live 1, pinned 0
+PASS the next request uses the new generation — version v200
+PASS a compile failure reports the type error — error[E0308]: mismatched types
+PASS text status does not append fields to last_error — last_error "   Compiling handlers v0.1.0 (C:\\Project\\ironruby\\hotspike\\handlers)\nerror[E0308]: mismatched types\n   --> handlers\\src\\lib.rs:347:30\n    |\n347 | fn measure_broken() -> i32 { \"not an integer\" }\n    |                        ---   ^^^^^^^^^^^^^^^^ expected `i32`, found `&str`\n    |                        |\n    |                        expected `i32` because of return type\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `handlers` (lib) due to 1 previous error"
+PASS the journal records the compile failure — generation 106, state failed, failures 1
+PASS a compile failure keeps the old generation — generation 106
+PASS a compile failure keeps serving — version v200
+PASS a compile failure stages no library — 1 file(s)
+PASS the journal returns to serving after compile recovery — generation 107, state serving, last_error None
+PASS a compile failure recovers to the same version — version v200
+PASS a failed migration names the column — worker migrations failed: cannot remove `missing_column`: `counters` has no such column
+PASS a failed migration keeps the old generation — generation 107
+PASS a failed migration keeps serving — version v200 db 207
+PASS a failed migration leaves no staged library — 1 file(s)
+PASS a failed migration recovers to the same version — version v200
+PASS an ABI mismatch reports both fingerprints — worker/host iron ABI mismatch (0xb77563ded79b8c29 vs 0xb77563ded79b8c28); restart the host
+PASS an ABI mismatch keeps the old generation — generation 108
+PASS an ABI mismatch keeps serving — version v200
+PASS an ABI refusal recovers to the same version — version v200
+PASS a worker panic is caught inside the worker — status 200 body "worker panic caught inside the worker"
+PASS the host still serves after a worker panic — status 200
+PASS a worker panic does not change the generation's version — version v200
+PASS no request failed during the swap — 0 transport error(s), 0 non-200 of 246
+PASS every response came from a loaded generation — 0 unparsable
+PASS only the old and the new version answered — {"v200", "v400"}
+PASS a manifest edit changes no generation — generation 110
+PASS a manifest edit keeps serving the old generation — version v400
+PASS a manifest edit tells the developer to restart — framework, shared state, host or Cargo.lock changed; restart the host to avoid an ABI mismatch
+PASS one worker library remains at rest — 1 file(s)
+PASS the host process stayed alive — pid 15964
+PASS the host log has no host-side panic — worker panics are the only ones
+PASS host RSS stays flat across the clean reloads — +0.0 KiB across the last five reloads (half an image is 2.0 MiB), +788.0 KiB total (one image is 4.0 MiB)
+PASS the unload probe sees the current generation — current Some("handlers-1796672770555552300.dll"), 1 image(s): ["handlers-1796672770555552300.dll"]
+PASS the old generation left the address space — 1 mapping(s) of target/hot: ["handlers-1796672770555552300.dll"]
+PASS /db still reads one row at the end — {"count":449,"id":1,"label":null}
+PASS a hand-started host selects the worker linker itself — reported "rust-lld (selected automatically)", expected "rust-lld (selected automatically)"
+PASS the hand-started host serves a reload — version v950
+PASS the hand-started build is in the rust-lld band — last build Some(910) ms; GNU ld measures 1083+ ms
+PASS an edit during startup converges without another save — version v600
+PASS a request pinned past the bound exits 75 — exit Some(75), log tail "worker generations still pinned after 1523 ms (1 pinned); restarting the host (HOTSPIKE_DRAIN_KILL_MS=0 disables this bound)"
+PASS the quarantine host exercises the polling fallback — watch mode "polling (HOTSPIKE_WATCH=poll)"
+PASS a failed health probe quarantines the generation — state quarantined, generation 1 (expected 1), 1 check(s), 1 failure(s)
+PASS the quarantine names the failing route — pre-promotion health check failed: GET /__measure_missing returned 404; kept the previous generation
+PASS a quarantined generation keeps the old page serving — version v700 (expected v700)
+PASS a quarantined generation leaves no staged library — 1 file(s)
+PASS injected overflow reports an overflow and still reloads — 4 overflow(s) of 4 event(s), generation 1 -> 2
+PASS no request fails while generations swap — 6922 ok, 0 failed; []
+PASS the restarted host serves the page — first page Some(("v814", 1)), restarted page Some(("v814", 1))
+PASS the supervisor restarts on the drain bound — first pid 15316, drain pid Some(1952), page Some("v815")
+PASS the supervisor restarts a killed host — first pid Some(14204), restarted pid Some(15316); supervisor tail: Completed 200 OK in 1.0ms | Processing by HelloController#index as HTML | Started GET "/" for unknown at 2026-12-07 19:46:37 UTC | HOST PID 1952 listening http://127.0.0.1:56688
+
+iron hot reload measurement
+
+== measurements ==
+platform                                         windows x86_64
+rustc                                            rustc 1.100.1 (20ddd0171 2026-11-25) | binary: rustc | commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf | commit-date: 2026-11-25 | host: x86_64-pc-windows-gnu | release: 1.100.1 | LLVM version: 23.1.5
+logical cpus                                     12
+worker linker                                    rust-lld (selected automatically)
+cargo build -p host                              0.16 s
+cargo build -p handlers (first warm build)       1.11 s
+cargo build -p handlers (no changes)             0.16 s
+host ready (load + migrations)                   0.51 s
+host pid                                         15964
+initial version                                  v7
+host RSS after startup                           8.7 MiB
+GET / p50 (50 sequential)                        0.6 ms
+GET / p95 (50 sequential)                        0.8 ms
+clean reload p50 / p95 / p99 / max               1.07 s / 1.10 s / 1.11 s / 1.26 s (min 1.07 s, 100 samples)
+host RSS after 100 reloads                       9.5 MiB
+ERB edit -> rendered page                        5.0 ms
+reload with an 8 s request in flight             1.07 s
+source edit -> compiler error visible            0.36 s
+compile failure -> recovered generation          0.71 s
+source edit -> failed migration reported         1.09 s
+failed migration -> recovered generation         1.07 s
+source edit -> ABI refusal                       1.09 s
+ABI refusal -> recovered generation              1.05 s
+reload under load (3 clients)                    1.20 s
+requests during that reload                      246 (246 ok)
+GET / p95 / p99 during that reload               1.9 ms / 3.3 ms (246 samples)
+manifest edit -> restart required                0.51 s
+worker libraries on disk at rest                 1, 4.0 MiB
+host RSS at end                                  10.2 MiB
+worker build inside the watcher (median of 111 successful) 912 ms
+worker build p95 / max                           932 / 1091 ms
+stage p50 / p95 (111 samples)                    2 / 2 ms
+library load p50 / p95 (112 samples)             107 / 114 ms
+total load p50 / p95 (109 samples)               109 / 116 ms
+reload RSS samples                               9.0 MiB -> 9.0 MiB -> 9.0 MiB -> 9.0 MiB -> 9.0 MiB -> 9.1 MiB -> 9.1 MiB -> 9.2 MiB -> 9.2 MiB -> 9.2 MiB -> 9.2 MiB -> 9.2 MiB -> 9.2 MiB -> 9.2 MiB -> 9.2 MiB -> 9.2 MiB -> 9.3 MiB -> 9.3 MiB -> 9.3 MiB -> 9.3 MiB -> 9.3 MiB -> 9.3 MiB -> 9.3 MiB -> 9.3 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.3 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.3 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.3 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.4 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.4 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB -> 9.5 MiB
+pre-promotion health probe                       1 check(s), 1 failure(s); state quarantined
+requests during five live swaps                  6922 ok, 0 failed
+supervisor restart                               pid 14204 -> 15316 on the same port
+
+== checks ==
+PASS GET / answers 200                                    status 200
+PASS a fresh database starts at one row                   db 1
+PASS a fresh session starts at one                        session 1
+PASS the first generation is 1                            generation 1
+PASS text status keeps last_error last                    last_error "<none>"
+PASS status.json is serving the first generation          generation 1, state serving, live 1, pinned 0
+PASS the host inherited the linker the harness selected   host reports "rust-lld (from the environment)", expected "rust-lld"
+PASS the watcher picks a mode and reports it              watch mode "native"
+PASS the startup generation is not health-gated           0 check(s), 0 failure(s) at startup
+PASS status.json reports the route shape and startup migrations 4 route(s), fingerprint Some("c2d5a4350edc3ab2"), 2 migration(s) applied
+PASS a reload reports an added route                      route_changed true, route_count 4 -> 5
+PASS a route change is logged for the developer           host log has the route-change warning
+PASS restoring a route reports the reverse change         route_changed true, route_count 4 (expected 4)
+PASS /db reads the same row the page counted              {"count":1,"id":1,"label":null}
+PASS reload 1 serves v101                                 version v101
+PASS reload 1 keeps the session                           51 -> 52 (+1)
+PASS reload 1 keeps the row                               51 -> 52 (+1)
+PASS reload 1 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 2 serves v102                                 version v102
+PASS reload 2 keeps the session                           52 -> 53 (+1)
+PASS reload 2 keeps the row                               52 -> 53 (+1)
+PASS reload 2 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 3 serves v103                                 version v103
+PASS reload 3 keeps the session                           53 -> 54 (+1)
+PASS reload 3 keeps the row                               53 -> 54 (+1)
+PASS reload 3 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 4 serves v104                                 version v104
+PASS reload 4 keeps the session                           54 -> 55 (+1)
+PASS reload 4 keeps the row                               54 -> 55 (+1)
+PASS reload 4 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 5 serves v105                                 version v105
+PASS reload 5 keeps the session                           55 -> 56 (+1)
+PASS reload 5 keeps the row                               55 -> 56 (+1)
+PASS reload 5 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 6 serves v106                                 version v106
+PASS reload 6 keeps the session                           56 -> 57 (+1)
+PASS reload 6 keeps the row                               56 -> 57 (+1)
+PASS reload 6 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 7 serves v107                                 version v107
+PASS reload 7 keeps the session                           57 -> 58 (+1)
+PASS reload 7 keeps the row                               57 -> 58 (+1)
+PASS reload 7 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 8 serves v108                                 version v108
+PASS reload 8 keeps the session                           58 -> 59 (+1)
+PASS reload 8 keeps the row                               58 -> 59 (+1)
+PASS reload 8 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 9 serves v109                                 version v109
+PASS reload 9 keeps the session                           59 -> 60 (+1)
+PASS reload 9 keeps the row                               59 -> 60 (+1)
+PASS reload 9 leaves one worker library on disk           1 file(s), 4.0 MiB
+PASS reload 10 serves v110                                version v110
+PASS reload 10 keeps the session                          60 -> 61 (+1)
+PASS reload 10 keeps the row                              60 -> 61 (+1)
+PASS reload 10 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 11 serves v111                                version v111
+PASS reload 11 keeps the session                          61 -> 62 (+1)
+PASS reload 11 keeps the row                              61 -> 62 (+1)
+PASS reload 11 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 12 serves v112                                version v112
+PASS reload 12 keeps the session                          62 -> 63 (+1)
+PASS reload 12 keeps the row                              62 -> 63 (+1)
+PASS reload 12 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 13 serves v113                                version v113
+PASS reload 13 keeps the session                          63 -> 64 (+1)
+PASS reload 13 keeps the row                              63 -> 64 (+1)
+PASS reload 13 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 14 serves v114                                version v114
+PASS reload 14 keeps the session                          64 -> 65 (+1)
+PASS reload 14 keeps the row                              64 -> 65 (+1)
+PASS reload 14 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 15 serves v115                                version v115
+PASS reload 15 keeps the session                          65 -> 66 (+1)
+PASS reload 15 keeps the row                              65 -> 66 (+1)
+PASS reload 15 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 16 serves v116                                version v116
+PASS reload 16 keeps the session                          66 -> 67 (+1)
+PASS reload 16 keeps the row                              66 -> 67 (+1)
+PASS reload 16 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 17 serves v117                                version v117
+PASS reload 17 keeps the session                          67 -> 68 (+1)
+PASS reload 17 keeps the row                              67 -> 68 (+1)
+PASS reload 17 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 18 serves v118                                version v118
+PASS reload 18 keeps the session                          68 -> 69 (+1)
+PASS reload 18 keeps the row                              68 -> 69 (+1)
+PASS reload 18 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 19 serves v119                                version v119
+PASS reload 19 keeps the session                          69 -> 70 (+1)
+PASS reload 19 keeps the row                              69 -> 70 (+1)
+PASS reload 19 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 20 serves v120                                version v120
+PASS reload 20 keeps the session                          70 -> 71 (+1)
+PASS reload 20 keeps the row                              70 -> 71 (+1)
+PASS reload 20 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 21 serves v121                                version v121
+PASS reload 21 keeps the session                          71 -> 72 (+1)
+PASS reload 21 keeps the row                              71 -> 72 (+1)
+PASS reload 21 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 22 serves v122                                version v122
+PASS reload 22 keeps the session                          72 -> 73 (+1)
+PASS reload 22 keeps the row                              72 -> 73 (+1)
+PASS reload 22 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 23 serves v123                                version v123
+PASS reload 23 keeps the session                          73 -> 74 (+1)
+PASS reload 23 keeps the row                              73 -> 74 (+1)
+PASS reload 23 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 24 serves v124                                version v124
+PASS reload 24 keeps the session                          74 -> 75 (+1)
+PASS reload 24 keeps the row                              74 -> 75 (+1)
+PASS reload 24 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 25 serves v125                                version v125
+PASS reload 25 keeps the session                          75 -> 76 (+1)
+PASS reload 25 keeps the row                              75 -> 76 (+1)
+PASS reload 25 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 26 serves v126                                version v126
+PASS reload 26 keeps the session                          76 -> 77 (+1)
+PASS reload 26 keeps the row                              76 -> 77 (+1)
+PASS reload 26 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 27 serves v127                                version v127
+PASS reload 27 keeps the session                          77 -> 78 (+1)
+PASS reload 27 keeps the row                              77 -> 78 (+1)
+PASS reload 27 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 28 serves v128                                version v128
+PASS reload 28 keeps the session                          78 -> 79 (+1)
+PASS reload 28 keeps the row                              78 -> 79 (+1)
+PASS reload 28 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 29 serves v129                                version v129
+PASS reload 29 keeps the session                          79 -> 80 (+1)
+PASS reload 29 keeps the row                              79 -> 80 (+1)
+PASS reload 29 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 30 serves v130                                version v130
+PASS reload 30 keeps the session                          80 -> 81 (+1)
+PASS reload 30 keeps the row                              80 -> 81 (+1)
+PASS reload 30 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 31 serves v131                                version v131
+PASS reload 31 keeps the session                          81 -> 82 (+1)
+PASS reload 31 keeps the row                              81 -> 82 (+1)
+PASS reload 31 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 32 serves v132                                version v132
+PASS reload 32 keeps the session                          82 -> 83 (+1)
+PASS reload 32 keeps the row                              82 -> 83 (+1)
+PASS reload 32 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 33 serves v133                                version v133
+PASS reload 33 keeps the session                          83 -> 84 (+1)
+PASS reload 33 keeps the row                              83 -> 84 (+1)
+PASS reload 33 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 34 serves v134                                version v134
+PASS reload 34 keeps the session                          84 -> 85 (+1)
+PASS reload 34 keeps the row                              84 -> 85 (+1)
+PASS reload 34 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 35 serves v135                                version v135
+PASS reload 35 keeps the session                          85 -> 86 (+1)
+PASS reload 35 keeps the row                              85 -> 86 (+1)
+PASS reload 35 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 36 serves v136                                version v136
+PASS reload 36 keeps the session                          86 -> 87 (+1)
+PASS reload 36 keeps the row                              86 -> 87 (+1)
+PASS reload 36 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 37 serves v137                                version v137
+PASS reload 37 keeps the session                          87 -> 88 (+1)
+PASS reload 37 keeps the row                              87 -> 88 (+1)
+PASS reload 37 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 38 serves v138                                version v138
+PASS reload 38 keeps the session                          88 -> 89 (+1)
+PASS reload 38 keeps the row                              88 -> 89 (+1)
+PASS reload 38 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 39 serves v139                                version v139
+PASS reload 39 keeps the session                          89 -> 90 (+1)
+PASS reload 39 keeps the row                              89 -> 90 (+1)
+PASS reload 39 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 40 serves v140                                version v140
+PASS reload 40 keeps the session                          90 -> 91 (+1)
+PASS reload 40 keeps the row                              90 -> 91 (+1)
+PASS reload 40 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 41 serves v141                                version v141
+PASS reload 41 keeps the session                          91 -> 92 (+1)
+PASS reload 41 keeps the row                              91 -> 92 (+1)
+PASS reload 41 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 42 serves v142                                version v142
+PASS reload 42 keeps the session                          92 -> 93 (+1)
+PASS reload 42 keeps the row                              92 -> 93 (+1)
+PASS reload 42 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 43 serves v143                                version v143
+PASS reload 43 keeps the session                          93 -> 94 (+1)
+PASS reload 43 keeps the row                              93 -> 94 (+1)
+PASS reload 43 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 44 serves v144                                version v144
+PASS reload 44 keeps the session                          94 -> 95 (+1)
+PASS reload 44 keeps the row                              94 -> 95 (+1)
+PASS reload 44 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 45 serves v145                                version v145
+PASS reload 45 keeps the session                          95 -> 96 (+1)
+PASS reload 45 keeps the row                              95 -> 96 (+1)
+PASS reload 45 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 46 serves v146                                version v146
+PASS reload 46 keeps the session                          96 -> 97 (+1)
+PASS reload 46 keeps the row                              96 -> 97 (+1)
+PASS reload 46 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 47 serves v147                                version v147
+PASS reload 47 keeps the session                          97 -> 98 (+1)
+PASS reload 47 keeps the row                              97 -> 98 (+1)
+PASS reload 47 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 48 serves v148                                version v148
+PASS reload 48 keeps the session                          98 -> 99 (+1)
+PASS reload 48 keeps the row                              98 -> 99 (+1)
+PASS reload 48 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 49 serves v149                                version v149
+PASS reload 49 keeps the session                          99 -> 100 (+1)
+PASS reload 49 keeps the row                              99 -> 100 (+1)
+PASS reload 49 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 50 serves v150                                version v150
+PASS reload 50 keeps the session                          100 -> 101 (+1)
+PASS reload 50 keeps the row                              100 -> 101 (+1)
+PASS reload 50 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 51 serves v151                                version v151
+PASS reload 51 keeps the session                          101 -> 102 (+1)
+PASS reload 51 keeps the row                              101 -> 102 (+1)
+PASS reload 51 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 52 serves v152                                version v152
+PASS reload 52 keeps the session                          102 -> 103 (+1)
+PASS reload 52 keeps the row                              102 -> 103 (+1)
+PASS reload 52 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 53 serves v153                                version v153
+PASS reload 53 keeps the session                          103 -> 104 (+1)
+PASS reload 53 keeps the row                              103 -> 104 (+1)
+PASS reload 53 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 54 serves v154                                version v154
+PASS reload 54 keeps the session                          104 -> 105 (+1)
+PASS reload 54 keeps the row                              104 -> 105 (+1)
+PASS reload 54 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 55 serves v155                                version v155
+PASS reload 55 keeps the session                          105 -> 106 (+1)
+PASS reload 55 keeps the row                              105 -> 106 (+1)
+PASS reload 55 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 56 serves v156                                version v156
+PASS reload 56 keeps the session                          106 -> 107 (+1)
+PASS reload 56 keeps the row                              106 -> 107 (+1)
+PASS reload 56 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 57 serves v157                                version v157
+PASS reload 57 keeps the session                          107 -> 108 (+1)
+PASS reload 57 keeps the row                              107 -> 108 (+1)
+PASS reload 57 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 58 serves v158                                version v158
+PASS reload 58 keeps the session                          108 -> 109 (+1)
+PASS reload 58 keeps the row                              108 -> 109 (+1)
+PASS reload 58 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 59 serves v159                                version v159
+PASS reload 59 keeps the session                          109 -> 110 (+1)
+PASS reload 59 keeps the row                              109 -> 110 (+1)
+PASS reload 59 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 60 serves v160                                version v160
+PASS reload 60 keeps the session                          110 -> 111 (+1)
+PASS reload 60 keeps the row                              110 -> 111 (+1)
+PASS reload 60 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 61 serves v161                                version v161
+PASS reload 61 keeps the session                          111 -> 112 (+1)
+PASS reload 61 keeps the row                              111 -> 112 (+1)
+PASS reload 61 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 62 serves v162                                version v162
+PASS reload 62 keeps the session                          112 -> 113 (+1)
+PASS reload 62 keeps the row                              112 -> 113 (+1)
+PASS reload 62 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 63 serves v163                                version v163
+PASS reload 63 keeps the session                          113 -> 114 (+1)
+PASS reload 63 keeps the row                              113 -> 114 (+1)
+PASS reload 63 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 64 serves v164                                version v164
+PASS reload 64 keeps the session                          114 -> 115 (+1)
+PASS reload 64 keeps the row                              114 -> 115 (+1)
+PASS reload 64 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 65 serves v165                                version v165
+PASS reload 65 keeps the session                          115 -> 116 (+1)
+PASS reload 65 keeps the row                              115 -> 116 (+1)
+PASS reload 65 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 66 serves v166                                version v166
+PASS reload 66 keeps the session                          116 -> 117 (+1)
+PASS reload 66 keeps the row                              116 -> 117 (+1)
+PASS reload 66 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 67 serves v167                                version v167
+PASS reload 67 keeps the session                          117 -> 118 (+1)
+PASS reload 67 keeps the row                              117 -> 118 (+1)
+PASS reload 67 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 68 serves v168                                version v168
+PASS reload 68 keeps the session                          118 -> 119 (+1)
+PASS reload 68 keeps the row                              118 -> 119 (+1)
+PASS reload 68 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 69 serves v169                                version v169
+PASS reload 69 keeps the session                          119 -> 120 (+1)
+PASS reload 69 keeps the row                              119 -> 120 (+1)
+PASS reload 69 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 70 serves v170                                version v170
+PASS reload 70 keeps the session                          120 -> 121 (+1)
+PASS reload 70 keeps the row                              120 -> 121 (+1)
+PASS reload 70 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 71 serves v171                                version v171
+PASS reload 71 keeps the session                          121 -> 122 (+1)
+PASS reload 71 keeps the row                              121 -> 122 (+1)
+PASS reload 71 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 72 serves v172                                version v172
+PASS reload 72 keeps the session                          122 -> 123 (+1)
+PASS reload 72 keeps the row                              122 -> 123 (+1)
+PASS reload 72 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 73 serves v173                                version v173
+PASS reload 73 keeps the session                          123 -> 124 (+1)
+PASS reload 73 keeps the row                              123 -> 124 (+1)
+PASS reload 73 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 74 serves v174                                version v174
+PASS reload 74 keeps the session                          124 -> 125 (+1)
+PASS reload 74 keeps the row                              124 -> 125 (+1)
+PASS reload 74 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 75 serves v175                                version v175
+PASS reload 75 keeps the session                          125 -> 126 (+1)
+PASS reload 75 keeps the row                              125 -> 126 (+1)
+PASS reload 75 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 76 serves v176                                version v176
+PASS reload 76 keeps the session                          126 -> 127 (+1)
+PASS reload 76 keeps the row                              126 -> 127 (+1)
+PASS reload 76 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 77 serves v177                                version v177
+PASS reload 77 keeps the session                          127 -> 128 (+1)
+PASS reload 77 keeps the row                              127 -> 128 (+1)
+PASS reload 77 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 78 serves v178                                version v178
+PASS reload 78 keeps the session                          128 -> 129 (+1)
+PASS reload 78 keeps the row                              128 -> 129 (+1)
+PASS reload 78 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 79 serves v179                                version v179
+PASS reload 79 keeps the session                          129 -> 130 (+1)
+PASS reload 79 keeps the row                              129 -> 130 (+1)
+PASS reload 79 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 80 serves v180                                version v180
+PASS reload 80 keeps the session                          130 -> 131 (+1)
+PASS reload 80 keeps the row                              130 -> 131 (+1)
+PASS reload 80 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 81 serves v181                                version v181
+PASS reload 81 keeps the session                          131 -> 132 (+1)
+PASS reload 81 keeps the row                              131 -> 132 (+1)
+PASS reload 81 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 82 serves v182                                version v182
+PASS reload 82 keeps the session                          132 -> 133 (+1)
+PASS reload 82 keeps the row                              132 -> 133 (+1)
+PASS reload 82 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 83 serves v183                                version v183
+PASS reload 83 keeps the session                          133 -> 134 (+1)
+PASS reload 83 keeps the row                              133 -> 134 (+1)
+PASS reload 83 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 84 serves v184                                version v184
+PASS reload 84 keeps the session                          134 -> 135 (+1)
+PASS reload 84 keeps the row                              134 -> 135 (+1)
+PASS reload 84 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 85 serves v185                                version v185
+PASS reload 85 keeps the session                          135 -> 136 (+1)
+PASS reload 85 keeps the row                              135 -> 136 (+1)
+PASS reload 85 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 86 serves v186                                version v186
+PASS reload 86 keeps the session                          136 -> 137 (+1)
+PASS reload 86 keeps the row                              136 -> 137 (+1)
+PASS reload 86 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 87 serves v187                                version v187
+PASS reload 87 keeps the session                          137 -> 138 (+1)
+PASS reload 87 keeps the row                              137 -> 138 (+1)
+PASS reload 87 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 88 serves v188                                version v188
+PASS reload 88 keeps the session                          138 -> 139 (+1)
+PASS reload 88 keeps the row                              138 -> 139 (+1)
+PASS reload 88 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 89 serves v189                                version v189
+PASS reload 89 keeps the session                          139 -> 140 (+1)
+PASS reload 89 keeps the row                              139 -> 140 (+1)
+PASS reload 89 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 90 serves v190                                version v190
+PASS reload 90 keeps the session                          140 -> 141 (+1)
+PASS reload 90 keeps the row                              140 -> 141 (+1)
+PASS reload 90 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 91 serves v191                                version v191
+PASS reload 91 keeps the session                          141 -> 142 (+1)
+PASS reload 91 keeps the row                              141 -> 142 (+1)
+PASS reload 91 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 92 serves v192                                version v192
+PASS reload 92 keeps the session                          142 -> 143 (+1)
+PASS reload 92 keeps the row                              142 -> 143 (+1)
+PASS reload 92 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 93 serves v193                                version v193
+PASS reload 93 keeps the session                          143 -> 144 (+1)
+PASS reload 93 keeps the row                              143 -> 144 (+1)
+PASS reload 93 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 94 serves v194                                version v194
+PASS reload 94 keeps the session                          144 -> 145 (+1)
+PASS reload 94 keeps the row                              144 -> 145 (+1)
+PASS reload 94 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 95 serves v195                                version v195
+PASS reload 95 keeps the session                          145 -> 146 (+1)
+PASS reload 95 keeps the row                              145 -> 146 (+1)
+PASS reload 95 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 96 serves v196                                version v196
+PASS reload 96 keeps the session                          146 -> 147 (+1)
+PASS reload 96 keeps the row                              146 -> 147 (+1)
+PASS reload 96 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 97 serves v197                                version v197
+PASS reload 97 keeps the session                          147 -> 148 (+1)
+PASS reload 97 keeps the row                              147 -> 148 (+1)
+PASS reload 97 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 98 serves v198                                version v198
+PASS reload 98 keeps the session                          148 -> 149 (+1)
+PASS reload 98 keeps the row                              148 -> 149 (+1)
+PASS reload 98 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 99 serves v199                                version v199
+PASS reload 99 keeps the session                          149 -> 150 (+1)
+PASS reload 99 keeps the row                              149 -> 150 (+1)
+PASS reload 99 leaves one worker library on disk          1 file(s), 4.0 MiB
+PASS reload 100 serves v200                               version v200
+PASS reload 100 keeps the session                         150 -> 151 (+1)
+PASS reload 100 keeps the row                             150 -> 151 (+1)
+PASS reload 100 leaves one worker library on disk         1 file(s), 4.0 MiB
+PASS the reload p95 stays under 2 s                       1.10 s
+PASS the reload journal has one live generation after clean reloads generation 103, state serving, live 1, pinned 0
+PASS every reload passed the pre-promotion health probe   102 health check(s) for 100 clean reload(s), 0 failure(s)
+PASS the native watch handles real changes                408 event(s), 0 overflow(s), mode "native", generation 103
+PASS a content-identical save does not reload             generation 103 -> 103, reloads 102 -> 102
+PASS the watcher skips the unchanged content explicitly   skipped 0 -> 1 after 412 event(s)
+PASS a 20-edit burst serves the last edit                 version v319
+PASS a 20-edit burst costs at most one queued build       generation 103 -> 105 for 20 edits
+PASS the watcher coalesced the burst                      coalesced 309 -> 375, generation 103 -> 105
+PASS a template edit does not reload code                 generation 105
+PASS the journal sees the in-flight old generation        generation 106, state serving, live 2, pinned 1
+PASS an in-flight request finishes on the old generation  body "slow v3"
+PASS the old generation drains after the in-flight request state serving, live 1, pinned 0
+PASS the next request uses the new generation             version v200
+PASS a compile failure reports the type error             error[E0308]: mismatched types
+PASS text status does not append fields to last_error     last_error "   Compiling handlers v0.1.0 (C:\\Project\\ironruby\\hotspike\\handlers)\nerror[E0308]: mismatched types\n   --> handlers\\src\\lib.rs:347:30\n    |\n347 | fn measure_broken() -> i32 { \"not an integer\" }\n    |                        ---   ^^^^^^^^^^^^^^^^ expected `i32`, found `&str`\n    |                        |\n    |                        expected `i32` because of return type\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `handlers` (lib) due to 1 previous error"
+PASS the journal records the compile failure              generation 106, state failed, failures 1
+PASS a compile failure keeps the old generation           generation 106
+PASS a compile failure keeps serving                      version v200
+PASS a compile failure stages no library                  1 file(s)
+PASS the journal returns to serving after compile recovery generation 107, state serving, last_error None
+PASS a compile failure recovers to the same version       version v200
+PASS a failed migration names the column                  worker migrations failed: cannot remove `missing_column`: `counters` has no such column
+PASS a failed migration keeps the old generation          generation 107
+PASS a failed migration keeps serving                     version v200 db 207
+PASS a failed migration leaves no staged library          1 file(s)
+PASS a failed migration recovers to the same version      version v200
+PASS an ABI mismatch reports both fingerprints            worker/host iron ABI mismatch (0xb77563ded79b8c29 vs 0xb77563ded79b8c28); restart the host
+PASS an ABI mismatch keeps the old generation             generation 108
+PASS an ABI mismatch keeps serving                        version v200
+PASS an ABI refusal recovers to the same version          version v200
+PASS a worker panic is caught inside the worker           status 200 body "worker panic caught inside the worker"
+PASS the host still serves after a worker panic           status 200
+PASS a worker panic does not change the generation's version version v200
+PASS no request failed during the swap                    0 transport error(s), 0 non-200 of 246
+PASS every response came from a loaded generation         0 unparsable
+PASS only the old and the new version answered            {"v200", "v400"}
+PASS a manifest edit changes no generation                generation 110
+PASS a manifest edit keeps serving the old generation     version v400
+PASS a manifest edit tells the developer to restart       framework, shared state, host or Cargo.lock changed; restart the host to avoid an ABI mismatch
+PASS one worker library remains at rest                   1 file(s)
+PASS the host process stayed alive                        pid 15964
+PASS the host log has no host-side panic                  worker panics are the only ones
+PASS host RSS stays flat across the clean reloads         +0.0 KiB across the last five reloads (half an image is 2.0 MiB), +788.0 KiB total (one image is 4.0 MiB)
+PASS the unload probe sees the current generation         current Some("handlers-1796672770555552300.dll"), 1 image(s): ["handlers-1796672770555552300.dll"]
+PASS the old generation left the address space            1 mapping(s) of target/hot: ["handlers-1796672770555552300.dll"]
+PASS /db still reads one row at the end                   {"count":449,"id":1,"label":null}
+PASS a hand-started host selects the worker linker itself reported "rust-lld (selected automatically)", expected "rust-lld (selected automatically)"
+PASS the hand-started host serves a reload                version v950
+PASS the hand-started build is in the rust-lld band       last build Some(910) ms; GNU ld measures 1083+ ms
+PASS an edit during startup converges without another save version v600
+PASS a request pinned past the bound exits 75             exit Some(75), log tail "worker generations still pinned after 1523 ms (1 pinned); restarting the host (HOTSPIKE_DRAIN_KILL_MS=0 disables this bound)"
+PASS the quarantine host exercises the polling fallback   watch mode "polling (HOTSPIKE_WATCH=poll)"
+PASS a failed health probe quarantines the generation     state quarantined, generation 1 (expected 1), 1 check(s), 1 failure(s)
+PASS the quarantine names the failing route               pre-promotion health check failed: GET /__measure_missing returned 404; kept the previous generation
+PASS a quarantined generation keeps the old page serving  version v700 (expected v700)
+PASS a quarantined generation leaves no staged library    1 file(s)
+PASS injected overflow reports an overflow and still reloads 4 overflow(s) of 4 event(s), generation 1 -> 2
+PASS no request fails while generations swap              6922 ok, 0 failed; []
+PASS the restarted host serves the page                   first page Some(("v814", 1)), restarted page Some(("v814", 1))
+PASS the supervisor restarts on the drain bound           first pid 15316, drain pid Some(1952), page Some("v815")
+PASS the supervisor restarts a killed host                first pid Some(14204), restarted pid Some(15316); supervisor tail: Completed 200 OK in 1.0ms | Processing by HelloController#index as HTML | Started GET "/" for unknown at 2026-12-07 19:46:37 UTC | HOST PID 1952 listening http://127.0.0.1:56688
+
+0 check(s) failed
+
+final page: v400 session 300 db 449
+host log: C:\Project\ironruby\hotspike\target/measure/host.log
+
+MEASURE OK

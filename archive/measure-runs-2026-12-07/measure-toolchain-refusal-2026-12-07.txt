@@ -1,0 +1,7 @@
+# Stable host, nightly worker: the host refuses the mismatched compiler ABI.
+# Command (from hotspike/, stable shell; only the cargo child is nightly):
+#   NIGHTLY_LLD="$(rustc +nightly --print sysroot)/lib/rustlib/x86_64-pc-windows-gnu/bin/rust-lld.exe"
+#   RUSTUP_TOOLCHAIN=nightly CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$NIGHTLY_LLD" \
+#     HOTSPIKE_ADDR=127.0.0.1:3994 ./target/debug/host.exe
+worker library 342 ms
+Error: "worker/host iron ABI mismatch (0x8b537946660a6187 vs 0xb77563ded79b8c28); restart the host"

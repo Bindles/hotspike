@@ -1,0 +1,88 @@
+name: hotspike
+
+# Runs from the repository root. host/handlers point at ../../iron, so the Iron
+# checkout must sit beside this repository in the runner's parent directory.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      HOTSPIKE_RELOADS: "5"
+      HOTSPIKE_TAIL_P95_RATIO: "3"
+      HOTSPIKE_TAIL_P99_RATIO: "5"
+      HOTSPIKE_TAIL_MAX_MS: "30000"
+    steps:
+      - uses: actions/checkout@v4
+
+      # The private hotspike repo is intentionally beside an Iron checkout.
+      # On a runner that means cloning Iron into the sibling directory.
+      - name: Checkout Iron beside the workspace
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/Bindles/iron.git ../iron
+          git -C ../iron rev-parse --short HEAD
+
+      # windows-latest is MSVC, where the linker policy correctly keeps the
+      # system linker; no GNU toolchain is required. Linux/macOS use theirs.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the workspace
+        run: cargo build --workspace
+
+      - name: Unit tests
+        run: cargo test -p host -p shared -p measure
+
+      # The hot host uses iron's hot-reload boundary; test the framework itself
+      # in CI, not only the consumers.
+      - name: Iron framework tests
+        shell: bash
+        run: |
+          cd ../iron
+          cargo test -p iron-framework --lib
+          cargo test -p iron-framework --lib --no-default-features
+
+      # The harness builds the worker repeatedly; 5 is its minimum (smaller
+      # values are ignored) and keeps CI to a few minutes. Soaks are manual
+      # with HOTSPIKE_RELOADS=100. The relative tail and liveness checks stay
+      # enforced: hosted runners are noisy, so CI widens the ratios (3x p95,
+      # 5x p99) and the maximum-latency ceiling (30 s) instead of skipping
+      # them. Run the default locally for the strict 2x/3x/15 s gate.
+      - name: End-to-end harness (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          HOTSPIKE_WATCH: poll
+        run: ./target/debug/measure
+
+      # macOS may refuse to unload a TLS-using dylib; the flag records that
+      # platform policy instead of pretending the unload check passed. The
+      # rest of the harness, including sessions, DB and reloads, still runs.
+      - name: End-to-end harness (macOS, leak policy)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          HOTSPIKE_WATCH: poll
+        run: ./target/debug/measure --allow-macos-leak
+
+      - name: End-to-end harness (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./target/debug/measure
+
+      - name: Upload harness reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hotspike-report-${{ matrix.os }}
+          path: target/measure/
+          if-no-files-found: ignore

@@ -1,0 +1,85 @@
+Hand-started host: automatic rust-lld selection
+
+Date: 2026-12-07
+Machine: Windows 11 x86_64, rust-lld from the active toolchain, warm target.
+
+What changed
+  - The linker policy now lives once in `shared/src/linker.rs`:
+    `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER`, the rust-lld probe, the
+    labels, and the apply/export helpers. The host and `measure` both call it;
+    neither keeps a private copy.
+  - A host started by hand (including plain `cargo run -p host`) now selects
+    rust-lld when the variable is unset. It applies the choice to each cargo
+    build with `Command::env`, so the host process itself is not mutated.
+    An explicit linker value still wins.
+  - The startup line and `/__hot/status.json` now say
+    `rust-lld (selected automatically)`, `<program> (from the environment)`,
+    or `system default (rust-lld not found)`.
+  - The harness exports the same policy once before starting any child, so a
+    run and a manual host build with the same linker.
+
+Method
+  - Edit `const VERSION` in `handlers/src/lib.rs`, then time from the write to
+    the first page that contains the new version.
+  - Each sample starts polling after 0.8 s, every 20 ms, so a bash probe does
+    not compete with the build it is timing. The first host attempt polled
+    immediately with `curl` every 10 ms and inflated builds by ~0.15-0.2 s;
+    those numbers are marked as such and not used for the A/B.
+  - Status is read after each sample for `last_build_ms`, `last_load_ms` and
+    `last_reload_ms`. The host-reported reload excludes the external probe.
+  - The source file is restored and the host killed after every run.
+
+Before the change (old host, linker variable unset)
+  samples, edit -> served: 1782, 1521, 1514, 1575, 1539 ms
+  median: 1539 ms
+  last build 1266 ms, load 126 ms
+  startup: "worker linker system default (GNU ld; export
+  CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER for the fast profile)"
+  Caveat: this run used the immediate-curl probe, which adds contention; the
+  controlled GNU row below is the fair baseline for the after numbers.
+
+After the change, same script, same host, same machine
+  GNU ld forced through the (still honoured) explicit variable
+  (x86_64-w64-mingw32-gcc):
+    samples: 1495, 1276, 1265, 1243, 1249, 1290, 1258, 1278 ms
+    median: 1271 ms
+    last build 1103 ms, load 121 ms, last reload 1228 ms
+
+  rust-lld selected automatically (variable unset):
+    samples: 1297, 1187, 1099, 1108, 1165, 1131, 1141, 1126 ms
+    median: 1136 ms (steady samples 3-8: 1099-1165 ms)
+    last build 908 ms, load 123 ms, last reload 1035 ms
+
+  The difference is ~135 ms median, consistent with the linker A/B
+  (GNU 1083 ms vs rust-lld 944-947 ms for the same edits).
+
+Plain `cargo run -p host`, linker variable unset
+  startup: "worker linker rust-lld (selected automatically)"
+  warmup reload: 1356 ms (build 1119 ms)
+  samples: 1344 ms (build 1107 ms), 1156 ms (build 950 ms),
+           1159 ms (build 919 ms)
+  status: last_reload_ms 1052
+
+Harness after the change (shared policy)
+  `measure-run-2026-12-07-manual-linker-r4.txt`: 156/156 checks, p50 1.09 s,
+  build median 915 ms, 0 failed; the automatic host's fastest build was
+  894 ms. The harness now reports
+  "rust-lld (selected automatically)" because it takes the same path as the
+  host instead of an explicit environment value. It also starts a host with
+  the variable removed and requires the automatic label, one served reload,
+  and a build below 1050 ms (GNU ld measures 1083+), so the behavior is no
+  longer only proven by this manual run and a deleted `apply` would fail.
+
+Interpretation
+  - A hand-started host no longer pays the GNU ld penalty: ~1.13 s median
+    edit -> served instead of ~1.26 s under the same probe, and the host's own
+    last reload is ~1.04 s.
+  - The requested "about 1.09 s" is met within probe overhead: the harness
+    measures p50 1.09 s with the same policy, and the direct-host samples
+    include a 20 ms poll interval and page render that the harness's client
+    overlaps differently. The minimum observed was 1.099 s.
+  - The first reload after a start or a linker switch is slower; steady state
+    is what the medians above describe. Switching the linker also triggers one
+    full cargo rebuild at startup, never inside a measured sample.
+  - Non-Windows-GNU platforms keep the system linker; the shared policy does
+    not set the Windows-only variable there.

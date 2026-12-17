@@ -1,0 +1,100 @@
+Linker A/B: why the worker build moved from 0.94 s to 1.08 s
+
+Date: 2026-12-07
+Host: Windows 11 x86_64, rustc/cargo 1.100.1 (x86_64-pc-windows-gnu),
+      12 logical CPUs, warm target/, same session for every sample.
+
+== Symptom ==
+
+The historical run (three consecutive runs, 119 checks):
+  worker build inside the watcher   942 ms median (p95 981, max 1094)
+  clean reload                      1.09 s p50 / 1.11 s p95
+
+The journal/canary verification run (132 checks):
+  worker build inside the watcher   1090 ms median (p95 1118, max 1284)
+  clean reload                      1.24 s p50 / 1.26 s p95
+
+Stage (2 ms) and LoadLibrary (112 ms) were identical, so the whole reload
+delta was the worker build.
+
+== Suspects ==
+
+1. The worker source or its dependency graph changed in the journal pass.
+2. The host-side additions (journal, canary, serde_json) leaked into the
+   worker build.
+3. The new harness assertions added load or changed the measured interval.
+4. The build was linked by a different linker than the historical run.
+
+1-3 are ruled out by inspection: handlers/src/lib.rs was restored to its
+pre-canary content, the journal/canary code is host-only, and the harness
+times the same edit -> first-response interval. The build is the only
+changed stage, and 1090 - 942 = 148 ms matches 1.24 - 1.09 = 150 ms.
+
+== Build A/B (interleaved, same session) ==
+
+Command, exactly what the host runs:
+  cargo build -p handlers --lib
+Each sample rewrites `const VERSION` to a unique value (a real edit, not a
+comment), as the harness does. Blocks alternate GNU ld / rust-lld; the first
+build after each linker switch is untimed, because cargo fingerprints the
+linker and rebuilds the dependency graph when it changes.
+
+GNU ld (WinLibs, linker variable unset), 8 samples, ms:
+  1154 1122 1136 1130 1155 1130 1133 1119
+  median 1131.5, min 1119, max 1155
+
+rust-lld (CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=.../rust-lld.exe), 8 samples:
+  1005 1002 969 966 993 1087 985 1011
+  median 997.5, min 966, max 1087
+
+Difference: 134 ms median (12%). The absolute values are not comparable with
+the host's own timings: each sample pays roughly 50 ms of shell/process
+overhead (two `date` spawns and cargo startup on Windows; the split was not
+measured), and the host measures 1083 ms (GNU) / 944-947 ms (rust-lld) for the
+same configuration. Only the within-session gap is used.
+
+Artifact: GNU 4,169,216 bytes, rust-lld 4,186,624 bytes (+17,408, +0.4%).
+Load stayed at 112-113 ms in both configurations, so the larger lld image
+does not cost load time.
+
+== End-to-end A/B (full harness, same tree) ==
+
+Run                             build median   reload p50/p95/max   checks
+GNU ld                          1083 ms        1.24 / 1.26 / 1.45 s 132/132
+rust-lld                         944 ms        1.09 / 1.11 / 1.30 s 132/132
+rust-lld (repeat)                947 ms        1.09 / 1.13 / 1.28 s 132/132
+
+The GNU arm set the variable explicitly to `x86_64-w64-mingw32-gcc`, which is
+the linker rustc picks by default on this target; the journal-era runs had the
+variable unset. This arm reproduces their 1083-1090 ms / 1.24 s, so the explicit
+setting is equivalent.
+
+The final pair above is the pinned evidence; an earlier lld pair in the same
+session (reports overwritten) measured the same range. LoadLibrary was
+112-113 ms in every run.
+
+Switching the linker choice also rebuilds the dependency graph once: the first
+A/B run reported `cargo build -p host  26.24 s`. That cost is visible in the
+harness's standalone build metric and never in a reload sample.
+
+Reports: measure-run-2026-12-07-linker-ab-gnu.txt,
+measure-run-2026-12-07-linker-ab-lld.txt and
+measure-run-2026-12-07-linker-ab-lld-r2.txt.
+
+== Conclusion ==
+
+The regression was linker selection, not code. The journal/canary runs were
+started from a shell without CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER, so
+cargo used the WinLibs GNU ld that rustc picks by default on
+x86_64-pc-windows-gnu. The historical 0.94 s build and 1.09 s reload were
+measured with rust-lld exported, as README and PORTABILITY record. GNU ld is
+134-139 ms slower per link at this 4.0 MiB profile; the reload moved by the
+same amount because the build is the only stage that differs.
+
+Fix: the measurement harness now selects rust-lld itself for every cargo
+invocation in a run (its own builds and the host it starts), reports the
+choice, and asserts that the host actually inherited it. The build A/B above
+proves the linker is what moves the time. The host journal records the linker
+in status/status.json as `worker_linker`. A host started by hand still follows
+the environment; status and the startup log make that visible instead of
+silently measuring 1.24 s.

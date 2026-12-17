@@ -1,0 +1,112 @@
+== Watcher hardening + generation bounds, 2026-12-07 ==
+
+Scope
+  Native Windows directory notifications (ReadDirectoryChangesW, no new
+  dependency), a 40 ms settle rule capped at 500 ms, content hashes for every
+  worker .rs file, a one-slot follow-up build, overflow rescan, the polling
+  fallback, the pre-promotion health gate/quarantine, and the pinned-generation
+  drain bound. Overflow notifications are injected on Windows with
+  HOTSPIKE_WATCH_FAULT=overflow so the rescan/counter path runs end to end.
+
+Method
+  Windows 11, stable x86_64-pc-windows-gnu, harness-selected rust-lld.
+  Six full harness runs after the change; reports pinned as
+  measure-run-2026-12-07-watcher-r1.txt through -r6.txt. Run 6 is the final
+  harness (148 checks: pre-promotion naming, startup source capture and a
+  deterministic startup window, polling catch-up, injected overflow and the
+  drain exit 75).
+  Idle CPU: (Get-Process -Id <pid>).CPU delta over 10 s, sampled 2 s after
+  readiness, one fresh host per mode on its own loopback port.
+  Burst: set VERSION v300, wait for state=building, then v301..v319 every 15 ms.
+  Quarantine: second host with HOTSPIKE_HEALTH_PATH=/__measure_missing and
+  HOTSPIKE_WATCH=poll; edit the worker once.
+
+Harness
+  run 1: 144/144 checks, exit 0
+    clean reload p50 / p95 / p99 / max  1.11 / 1.13 / 1.30 / 1.30 s
+    min 1.11 s, 20 samples
+    watcher build median (31 successful) 949 ms; p95 / max 1057 / 1127 ms
+  run 2: 145/145 checks, exit 0
+    clean reload p50 / p95 / p99 / max  1.20 / 1.22 / 1.36 / 1.36 s
+    min 1.15 s, 20 samples
+    watcher build median 1001 ms; p95 / max 1037 / 1191 ms
+  run 3: 145/145 checks, exit 0 (after the startup catch-up scan and the
+    zero-timeout guard)
+    clean reload p50 / p95 / p99 / max  1.15 / 1.19 / 1.36 / 1.36 s
+    min 1.13 s, 20 samples
+    watcher build median 972 ms; p95 / max 1009 / 1181 ms
+  run 4: 146/146 checks, exit 0
+    clean reload p50 / p95 / p99 / max  1.14 / 1.18 / 1.36 / 1.36 s
+    min 1.13 s, 20 samples
+    watcher build median 967 ms; p95 / max 994 / 1190 ms
+  run 5: 147/147 checks, exit 0
+    clean reload p50 / p95 / p99 / max  1.13 / 1.15 / 1.34 / 1.34 s
+    min 1.11 s, 20 samples
+    watcher build median 954 ms; p95 / max 976 / 1161 ms
+    overflow 88 of 88 events (injected), generation 23 after 20 reloads
+  run 6 (final): 148/148 checks, exit 0
+    clean reload p50 / p95 / p99 / max  1.13 / 1.16 / 1.30 / 1.30 s
+    min 1.11 s, 20 samples
+    watcher build median 950 ms; p95 / max 987 / 1120 ms
+    overflow 88 of 88 events (injected), generation 23 after 20 reloads
+    startup edit v600 served without another save (during a 1.5 s hold)
+    drain: 8 s request pinned past a 1.5 s bound -> exit 75, 1531 ms, "still pinned"
+  Historical 119-check runs before this work: p50 1.09 s, p95 1.11 s.
+  The 40 ms settle and the health probe are inside the new numbers, so this is
+  not a speedup; build variance dominates the run-to-run difference.
+
+Acceptance checks (final harness; earlier runs predate the overflow check and
+the pre-promotion label)
+  the watcher picks a mode and reports it                  native
+  the startup generation is not health-gated               0 checks, 0 failures
+  every reload passed the pre-promotion health probe       22 checks / 20 clean
+                                                           reloads, 0 failures
+  overflow notifications force a rescan and still reload   88 overflows /
+                                                           88 events
+  an edit during startup converges without another save      version v600
+  a request pinned past the drain bound exits 75             exit 75,
+                                                             "still pinned" in the log
+  a content-identical save does not reload                 generation 23 -> 23,
+                                                           reloads 22 -> 22
+  the watcher skips the unchanged content explicitly       skipped 0 -> 1 after
+                                                           92 events
+  a 20-edit burst serves the last edit                     v319
+  a 20-edit burst costs at most one queued build           generation 23 -> 25
+  the watcher coalesced the burst                          coalesced 69 -> 135
+  the quarantine host exercises the polling fallback       polling
+                                                           (HOTSPIKE_WATCH=poll)
+  a failed health probe quarantines the generation         state quarantined,
+                                                           generation 1,
+                                                           1 check / 1 failure
+  the quarantine names the failing route                   GET /__measure_missing
+                                                           404
+  a quarantined generation keeps the old page serving      v400 (unchanged)
+  a quarantined generation leaves no staged library        1 file
+
+Idle CPU (one host each, 10 s window)
+  native notifications  0.000 CPU-seconds over 20 s  (<=0.03 per 10 s)
+  polling fallback      0.219 CPU-seconds over 20 s  (~0.08-0.11 per 10 s)
+  old metadata poll     0.16  CPU-seconds per 10 s   (documented before this change)
+  The fallback now pre-filters with a metadata stamp and content-hashes only
+  when it moves; the native path content-hashes on every notification.
+
+Unit tests
+  cargo test -p host: 9/9, including the settle cap, same-content save,
+  add/remove/edit scan, deleted-vs-unreadable, and metadata-vs-content stamp.
+
+Caveats
+  - The overflow consumer (rescan + counter) is exercised in every run with
+    HOTSPIKE_WATCH_FAULT=overflow; the kernel's own zero-byte full-buffer
+    return is not forced, and 88 is a synthetic count.
+  - p50 is not better than the pre-watcher 1.09 s. The settle is measurable
+    latency bought for coalescing and a content gate.
+  - The polling fallback cannot see a same-size write that preserves the
+    timestamp; the native path can, because it hashes content per event.
+  - The health gate covers one configured route and runs after the candidate's
+    migrations.
+  - The drain bound is triggered by the harness at a 1.5 s kill with a 300 ms
+    warning (8 s request pinned, exit 75, "still pinned after 1531 ms"). The
+    default 120 s bound uses the same watchdog, not a separate code path.
+  - The supervisor restart loop was exercised separately: killing the host gave
+    "host exited with code 1", a 250 ms wait and a new host on the same port.
+    It rebinds the listener; there is no handoff.

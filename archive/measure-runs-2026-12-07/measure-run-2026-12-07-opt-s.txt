@@ -1,0 +1,160 @@
+iron hot reload measurement
+
+== measurements ==
+platform                                         windows x86_64
+rustc                                            rustc 1.100.1 (20ddd0171 2026-11-25) | binary: rustc | commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf | commit-date: 2026-11-25 | host: x86_64-pc-windows-gnu | release: 1.100.1 | LLVM version: 23.1.5
+logical cpus                                     12
+cargo build -p host                              33.24 s
+cargo build -p handlers (first warm build)       1.32 s
+cargo build -p handlers (no changes)             0.16 s
+host ready (load + migrations)                   0.51 s
+host pid                                         9296
+initial version                                  v7
+host RSS after startup                           8.5 MiB
+GET / p50 (50 sequential)                        0.5 ms
+GET / p95 (50 sequential)                        0.7 ms
+clean reload p50 / p95 / p99 / max               1.13 s / 1.15 s / 1.32 s / 1.32 s (min 1.09 s, 20 samples; p99 = max below 100 samples)
+host RSS after 20 reloads                        8.8 MiB
+ERB edit -> rendered page                        5.9 ms
+reload with an 8 s request in flight             1.11 s
+source edit -> compiler error visible            0.34 s
+compile failure -> recovered generation          0.71 s
+source edit -> failed migration reported         1.13 s
+failed migration -> recovered generation         1.13 s
+source edit -> ABI refusal                       1.11 s
+ABI refusal -> recovered generation              1.11 s
+reload under load (3 clients)                    1.13 s
+requests during that reload                      240 (240 ok)
+GET / p95 / p99 during that reload               1.9 ms / 2.0 ms (240 samples)
+manifest edit -> restart required                0.04 s
+worker libraries on disk at rest                 1, 4.1 MiB
+host RSS at end                                  9.5 MiB
+worker build inside the watcher (median of 27 successful) 977 ms
+worker build p95 / max                           1003 / 1176 ms
+stage p50 / p95 (27 samples)                     2 / 2 ms
+library load p50 / p95 (28 samples)              113 / 119 ms
+total load p50 / p95 (25 samples)                114 / 120 ms
+reload RSS samples                               8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.9 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB -> 8.8 MiB
+
+== checks ==
+PASS GET / answers 200                                    status 200
+PASS a fresh database starts at one row                   db 1
+PASS a fresh session starts at one                        session 1
+PASS the first generation is 1                            generation 1
+PASS /db reads the same row the page counted              {"count":1,"id":1,"label":null}
+PASS reload 1 serves v101                                 version v101
+PASS reload 1 keeps the session                           51 -> 52 (+1)
+PASS reload 1 keeps the row                               51 -> 52 (+1)
+PASS reload 1 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 2 serves v102                                 version v102
+PASS reload 2 keeps the session                           52 -> 53 (+1)
+PASS reload 2 keeps the row                               52 -> 53 (+1)
+PASS reload 2 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 3 serves v103                                 version v103
+PASS reload 3 keeps the session                           53 -> 54 (+1)
+PASS reload 3 keeps the row                               53 -> 54 (+1)
+PASS reload 3 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 4 serves v104                                 version v104
+PASS reload 4 keeps the session                           54 -> 55 (+1)
+PASS reload 4 keeps the row                               54 -> 55 (+1)
+PASS reload 4 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 5 serves v105                                 version v105
+PASS reload 5 keeps the session                           55 -> 56 (+1)
+PASS reload 5 keeps the row                               55 -> 56 (+1)
+PASS reload 5 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 6 serves v106                                 version v106
+PASS reload 6 keeps the session                           56 -> 57 (+1)
+PASS reload 6 keeps the row                               56 -> 57 (+1)
+PASS reload 6 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 7 serves v107                                 version v107
+PASS reload 7 keeps the session                           57 -> 58 (+1)
+PASS reload 7 keeps the row                               57 -> 58 (+1)
+PASS reload 7 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 8 serves v108                                 version v108
+PASS reload 8 keeps the session                           58 -> 59 (+1)
+PASS reload 8 keeps the row                               58 -> 59 (+1)
+PASS reload 8 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 9 serves v109                                 version v109
+PASS reload 9 keeps the session                           59 -> 60 (+1)
+PASS reload 9 keeps the row                               59 -> 60 (+1)
+PASS reload 9 leaves one worker library on disk           1 file(s), 4.1 MiB
+PASS reload 10 serves v110                                version v110
+PASS reload 10 keeps the session                          60 -> 61 (+1)
+PASS reload 10 keeps the row                              60 -> 61 (+1)
+PASS reload 10 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 11 serves v111                                version v111
+PASS reload 11 keeps the session                          61 -> 62 (+1)
+PASS reload 11 keeps the row                              61 -> 62 (+1)
+PASS reload 11 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 12 serves v112                                version v112
+PASS reload 12 keeps the session                          62 -> 63 (+1)
+PASS reload 12 keeps the row                              62 -> 63 (+1)
+PASS reload 12 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 13 serves v113                                version v113
+PASS reload 13 keeps the session                          63 -> 64 (+1)
+PASS reload 13 keeps the row                              63 -> 64 (+1)
+PASS reload 13 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 14 serves v114                                version v114
+PASS reload 14 keeps the session                          64 -> 65 (+1)
+PASS reload 14 keeps the row                              64 -> 65 (+1)
+PASS reload 14 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 15 serves v115                                version v115
+PASS reload 15 keeps the session                          65 -> 66 (+1)
+PASS reload 15 keeps the row                              65 -> 66 (+1)
+PASS reload 15 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 16 serves v116                                version v116
+PASS reload 16 keeps the session                          66 -> 67 (+1)
+PASS reload 16 keeps the row                              66 -> 67 (+1)
+PASS reload 16 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 17 serves v117                                version v117
+PASS reload 17 keeps the session                          67 -> 68 (+1)
+PASS reload 17 keeps the row                              67 -> 68 (+1)
+PASS reload 17 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 18 serves v118                                version v118
+PASS reload 18 keeps the session                          68 -> 69 (+1)
+PASS reload 18 keeps the row                              68 -> 69 (+1)
+PASS reload 18 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 19 serves v119                                version v119
+PASS reload 19 keeps the session                          69 -> 70 (+1)
+PASS reload 19 keeps the row                              69 -> 70 (+1)
+PASS reload 19 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS reload 20 serves v120                                version v120
+PASS reload 20 keeps the session                          70 -> 71 (+1)
+PASS reload 20 keeps the row                              70 -> 71 (+1)
+PASS reload 20 leaves one worker library on disk          1 file(s), 4.1 MiB
+PASS the reload p95 stays under 2 s                       1.15 s
+PASS a template edit does not reload code                 generation 21
+PASS an in-flight request finishes on the old generation  body "slow v3"
+PASS the next request uses the new generation             version v200
+PASS a compile failure reports the type error             error[E0308]: mismatched types
+PASS a compile failure keeps the old generation           generation 22
+PASS a compile failure keeps serving                      version v200
+PASS a compile failure stages no library                  1 file(s)
+PASS a compile failure recovers to the same version       version v200
+PASS a failed migration names the column                  worker migrations failed: cannot remove `missing_column`: `counters` has no such column
+PASS a failed migration keeps the old generation          generation 23
+PASS a failed migration keeps serving                     version v200 db 76
+PASS a failed migration leaves no staged library          1 file(s)
+PASS a failed migration recovers to the same version      version v200
+PASS an ABI mismatch reports both fingerprints            worker/host iron ABI mismatch (0xb77563ded79b8c29 vs 0xb77563ded79b8c28); restart the host
+PASS an ABI mismatch keeps the old generation             generation 24
+PASS an ABI mismatch keeps serving                        version v200
+PASS an ABI refusal recovers to the same version          version v200
+PASS a worker panic is caught inside the worker           status 200 body "worker panic caught inside the worker"
+PASS the host still serves after a worker panic           status 200
+PASS a worker panic does not change the generation's version version v200
+PASS no request failed during the swap                    0 transport error(s), 0 non-200 of 240
+PASS every response came from a loaded generation         0 unparsable
+PASS only the old and the new version answered            {"v200", "v400"}
+PASS a manifest edit changes no generation                generation 26
+PASS a manifest edit keeps serving the old generation     version v400
+PASS a manifest edit tells the developer to restart       framework, shared state, host or Cargo.lock changed; restart the host to avoid an ABI mismatch
+PASS one worker library remains at rest                   1 file(s)
+PASS the host process stayed alive                        pid 9296
+PASS the host log has no host-side panic                  worker panics are the only ones
+PASS host RSS stays flat across the clean reloads         +0.0 KiB across the last five reloads (half an image is 2.0 MiB), +380.0 KiB total (one image is 4.1 MiB)
+PASS the unload probe sees the current generation         current Some("handlers-1796625011427193300.dll"), 1 image(s): ["handlers-1796625011427193300.dll"]
+PASS the old generation left the address space            1 mapping(s) of target/hot: ["handlers-1796625011427193300.dll"]
+PASS /db still reads one row at the end                   {"count":306,"id":1,"label":null}
+
+0 check(s) failed

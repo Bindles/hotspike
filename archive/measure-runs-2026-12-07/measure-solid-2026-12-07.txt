@@ -1,0 +1,114 @@
+Rock-solid hot reload: final acceptance record
+
+Date: 2026-12-07
+Scope: hotspike/host, hotspike/measure, scripts/host-supervisor.ps1
+Machine: Windows 11 x86_64, rust-lld, warm cargo target.
+
+What this pass added or fixed
+  - Overflow classification. ReadDirectoryChangesW reports a lost buffer as
+    success with zero bytes; some paths report the same condition as
+    ERROR_NOTIFY_ENUM_DIR (1022). Both now rescan. Only other errors end the
+    native watch and fall back to polling, and a Failed event uses
+    blocking_send so a busy queue cannot lose the fallback.
+  - The primary acceptance host no longer injects overflow faults, so the clean
+    reloads and both soaks exercise the real native Changed path (408 real
+    events, 0 overflows in the native soak). A dedicated host covers injected
+    overflow (4/4 events, generation 1 -> 2). The primary check tolerates a
+    genuine kernel overflow; it only requires real events.
+  - Polling bug found by the polling soak: an edit made during a polling build
+    was folded into the post-build metadata baseline and lost until the next
+    save (a 20-edit burst stalled at v311). Polling now reconciles content
+    against the tree the build started from before taking a new baseline.
+  - Supervisor script bug found by testing the exit-75 branch: with
+    $ErrorActionPreference = 'Stop', the host's own stderr drain warning aborted
+    the native pipeline and exit 75 was logged as code 1, so the
+    restart-request branch never ran. The host pipeline now runs with
+    Continue and restores Stop afterwards. The harness asserts the real
+    "host exited with code 75" and "drain bound reached" lines.
+  - Supervisor scenario now: warm the page, kill the host, require a new PID
+    serving the page and row, then pin a request past a 1.5 s drain bound and
+    require the exit-75 restart with the newly built page.
+  - Stress now mixes three /db readers with one page writer (sessions and
+    counter) across five live swaps, so write traffic is exercised too.
+  - Source stamp honesty: Generation stores the content stamp of the tree the
+    build started from; Journal.source_stamp no longer rescans the disk after a
+    load and claims newer source. Canary promotion uses the candidate's stamp;
+    rollback leaves the primary's stamp alone.
+  - PID in Journal, text status and status.json, before live/pinned so
+    last_error stays last.
+  - stage_dylib no longer unwraps a pre-epoch clock.
+  - Harness: 156 checks on Windows (149 elsewhere). Host unit tests: 11;
+    shared linker tests: 4.
+  - scripts/verify.sh and scripts/verify.ps1 run tests, build and the harness.
+
+Final standard run: measure-run-2026-12-07-manual-linker-r4.txt (final code)
+  156/156 checks, exit 0
+  clean reload p50 / p95 / p99 / max   1.09 / 1.13 / 1.26 / 1.26 s
+  min 1.07 s, 20 samples
+  watcher build median 915 ms; p95 / max 944 / 1086 ms
+  stage 2 ms; Library::new 107 ms (draw/migrate/router <1 ms each)
+  health 22 checks for 20 reloads, 0 failures
+  native: 88 events, 0 overflows, generation 23
+  injected overflow host: 4 overflows of 4 events, generation 1 -> 2
+  startup edit v600 served without another save (1.5 s hold)
+  drain (direct host): exit 75
+  quarantine: state quarantined, generation 1, old page kept, 1 staged file
+  load: 7,029 mixed read/write requests, 0 failed, across five swaps
+  supervisor: pid 11940 -> 13248 (kill), then 13248 -> 5616 on the drain bound,
+    page v815 after the drain restart
+
+Native soak: measure-soak-2026-12-07-native-final3.txt (HOTSPIKE_RELOADS=100)
+  476/476 checks, exit 0
+  clean reload p50 / p95 / p99 / max   1.07 / 1.10 / 1.11 / 1.26 s
+  100 samples, min 1.07 s
+  RSS last five +0.0 KiB; total +788.0 KiB (one image is 4.0 MiB)
+  408 real native events, 0 overflows
+  health 102 checks for 100 reloads, 0 failures
+  load: 6,922 mixed requests, 0 failed
+  supervisor kill/restart and drain-bound restart both passed
+
+Polling soak: measure-soak-2026-12-07-poll-final3.txt
+  (HOTSPIKE_RELOADS=100 HOTSPIKE_WATCH=poll)
+  476/476 checks, exit 0
+  clean reload p50 / p95 / p99 / max   1.05 / 1.07 / 1.09 / 1.26 s
+  100 samples, min 1.02 s
+  RSS last five +52.0 KiB; total +720.0 KiB
+  burst bounded to two generations and served the last edit
+  load: 6,937 mixed requests, 0 failed
+  supervisor kill/restart and drain-bound restart both passed
+
+Hand-started host linker policy (2026-12-07)
+  - The policy now lives once in shared/src/linker.rs: environment variable,
+    rust-lld probe, labels, and apply/export. The host applies it to every
+    cargo build; measure exports it for its children. An explicit value wins.
+  - Before (old host, variable unset): median edit -> served 1.54 s, build
+    1266 ms, GNU ld label.
+  - After, same host and script: GNU forced median 1.26 s (build 1103 ms);
+    rust-lld selected automatically median 1.13 s (build 908 ms, host-reported
+    reload 1035 ms). Plain `cargo run -p host` selected rust-lld and measured
+    1.16 s once warm (build 919 ms, host-reported reload 1052 ms).
+  - The harness with the shared policy passes 156/156 at p50 1.09 s, build
+    median 915 ms, and starts a host with the variable removed to assert the
+    automatic label, one served reload, and a build in the rust-lld band
+    (`measure-run-2026-12-07-manual-linker-r4.txt`).
+  - Raw samples: measure-manual-linker-2026-12-07.txt.
+
+Interpretation
+  - 1.03-1.09 s p50 is the current floor for this cdylib design: ~905-913 ms
+    build, 107-123 ms Library::new, and the request. The final soaks have tight
+    tails (p99 1.11 native, 1.09 polling), so variance is the build.
+  - The 0.77 s target is still not met. It needs the funded C-ABI micro-worker
+    (stable C ABI into a preloaded host runtime, 0.3-0.4 s estimated). No watcher
+    change closes a ~0.26-0.43 s build+load gap.
+
+What is still not proven
+  - The kernel's own full-buffer return is not forced; the consumer path is
+    exercised by HOTSPIKE_WATCH_FAULT=overflow and the error mapping by unit
+    tests. A genuine overflow during a run is tolerated by the primary check.
+  - The supervisor scenario is Windows-only; Linux/macOS use polling and have no
+    equivalent run here.
+  - A panic that aborts the host is not injected; the supervisor restart uses a
+    killed process, which is the same recovery path.
+  - Ctrl+C on the supervisor is still manual.
+  - scripts/host-supervisor.log is appended by the supervisor; it is not part of
+    the measured output.

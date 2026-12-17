@@ -1,0 +1,8 @@
+latency probe: write -> Changed -> debounce -> read+SHA256, 20 writes each
+direct immediate read+SHA256 p50=6.03 p95=7.18 max=7.18 ms, failures=12
+event+retry-until-readable+SHA256 p50=5.99 p95=7.56 max=7.92 ms, failures=0
+debounce=0ms p50=5.96 p95=6.56 max=7.20 ms, failures=0
+debounce=5ms p50=16.37 p95=18.82 max=22.38 ms, failures=0
+debounce=20ms p50=32.35 p95=32.58 max=33.19 ms, failures=0
+idle probe: 200 small .rs files; framework hash every 500 ms in both modes
+idle over 3s: poll-only=609ms, watch-only=15ms, framework-only=93ms, poll+framework=796ms, watch+framework=109ms cpu

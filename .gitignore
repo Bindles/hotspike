@@ -1,0 +1,4 @@
+/target/
+/scripts/host-supervisor.log
+.DS_Store
+Thumbs.db
